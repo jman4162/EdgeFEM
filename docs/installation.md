@@ -1,6 +1,26 @@
 # Installation
 
-EdgeFEM can be installed from source. Pre-built packages are planned for future releases.
+## From PyPI
+
+```bash
+pip install edgefem==1.1.0
+```
+
+Version 1.1.0 ships wheels for CPython 3.9-3.13 on Linux x86_64
+(glibc 2.27+) and on macOS 14+ (arm64 and x86_64). The wheels use Eigen's
+SparseLU for direct solves, so they carry no GPL code. On other platforms
+pip builds from the sdist, which needs CMake, Eigen 3.4+ and a C++20
+compiler. Mesh generation uses the `gmsh` Python package, which pip installs
+as a dependency.
+
+Version 1.0.0 (February 2026) predates the port, PML, far-field and
+Touchstone fixes listed in the [changelog](https://github.com/jman4162/EdgeFEM/blob/main/CHANGELOG.md);
+pin 1.1.0 or later.
+
+## From source
+
+Build from source for development, for SuiteSparse UMFPACK
+(`-DEDGEFEM_USE_SUITESPARSE=ON`, GPL), or for the C++ library alone.
 
 ## Prerequisites
 

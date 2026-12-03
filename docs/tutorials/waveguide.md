@@ -45,17 +45,24 @@ EdgeFEM uses Gmsh to generate tetrahedral meshes automatically:
 wg.generate_mesh(density=10)
 
 # The mesh is stored internally
-print(f"Mesh generated with {len(wg.mesh.elements)} elements")
+print(f"Mesh generated with {len(wg.mesh.tets)} tetrahedra")
 ```
 
 **Mesh density guidelines:**
 
-| Application | Density | Notes |
-|-------------|---------|-------|
-| Quick check | 5-8 | Fast, ~5% accuracy |
-| Standard analysis | 10-15 | Good balance |
-| High accuracy | 15-25 | Slower, <1% error |
-| Validation | 25+ | Reference results |
+Measured on a 50 mm WR-90 section at 10 GHz with 1.1.0
+(`scripts/run_convergence_study.py`; full table in the
+[validation report](../validation.md#mesh-convergence-wr-90-at-10-ghz)):
+
+| Density (elements/λ) | Tets | \|S21\| error | \|S11\| | S21 phase error |
+|----------------------|------|---------------|---------|-----------------|
+| 5 | 452 | 1.32% | 0.150 | 19.1° |
+| 10 | 2,462 | 0.05% | 0.007 | 4.1° |
+| 18 | 12,233 | 0.01% | 0.0005 | 0.9° |
+
+Magnitudes converge quickly; phase error falls roughly as h² and grows with
+the electrical length of the structure, so long guides and phase-sensitive
+designs need the denser meshes.
 
 To save the mesh for inspection in Gmsh:
 
@@ -310,7 +317,7 @@ print(f"TE10 cutoff: {wg.cutoff_frequency/1e9:.3f} GHz")
 
 # Generate mesh
 wg.generate_mesh(density=12)
-print(f"Mesh: {len(wg.mesh.elements)} elements")
+print(f"Mesh: {len(wg.mesh.tets)} tetrahedra")
 
 # Frequency sweep
 freqs, S_list = wg.frequency_sweep(8e9, 12e9, n_points=41, verbose=True)

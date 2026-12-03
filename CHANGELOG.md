@@ -1,5 +1,36 @@
 # Changelog
 
+## Unreleased
+
+### Documentation
+
+- Withdrew the February 2026 white paper (`papers/white_paper/`) and
+  `scripts/plot_publication_figures.py`. The paper's figures came from
+  analytic curves with added random noise and hard-coded values, not from
+  EdgeFEM solves, and it repeated claims that 1.1.0 retracts (100 kHz-110
+  GHz, a 0.5 port ABC scale called optimal, Floquet ports, a validated
+  PML). The script fell back to invented curves when its data files were
+  missing.
+- Installation docs and README: `pip install edgefem==1.1.0`, with the
+  wheel platforms of the 1.1.0 release.
+- Validation report: the WR-90 benchmark names its mesh
+  (`examples/rect_waveguide.geo`, 3 mm, 4,227 tets) and the current pass
+  criteria (|S11| < 0.08, |S21| > 0.99, passivity <= 1.01); the convergence
+  table defines elements/lambda and carries 1.1.0 runtimes (accuracy
+  unchanged); a note explains why the two WR-90 tables differ at similar
+  mesh size.
+- Waveguide tutorial: the mesh-density guidance uses the measured
+  convergence numbers. Tutorials and the API page used `mesh.elements`,
+  which does not exist; they now use `mesh.tets`.
+- Docs homepage marks the graded absorbing layer experimental.
+- `mkdocs.yml` no longer loads polyfill.io, a CDN domain taken over in 2024.
+
+### Packaging
+
+- The PyPI publish job uses trusted publishing only (the unset
+  `PYPI_API_TOKEN` secret made the 1.1.0 upload fall back to OIDC with no
+  trusted publisher registered).
+
 ## 1.1.0 (2026-11-25)
 
 The first release since 1.0.0. The changes from "Breaking changes and known

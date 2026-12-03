@@ -89,7 +89,7 @@ cell.generate_mesh(
     output_path="unit_cell"  # Save mesh for inspection
 )
 
-print(f"Mesh generated: {len(cell.mesh.elements)} elements")
+print(f"Mesh generated: {len(cell.mesh.tets)} tetrahedra")
 ```
 
 ## Step 4: Normal Incidence Analysis

@@ -32,13 +32,14 @@ EdgeFEM is an open-source full-wave frequency-domain FEM solver for RF and micro
 From PyPI:
 
 ```bash
-pip install edgefem
+pip install edgefem==1.1.0
 ```
 
-A prebuilt wheel currently exists for macOS arm64 / Python 3.9 only; on
-other platforms and Python versions pip builds from the sdist, which needs
-cmake, Eigen, and a C++20 compiler. Mesh generation requires gmsh (installed
-automatically as a dependency).
+Wheels cover CPython 3.9-3.13 on Linux x86_64 (glibc 2.27+) and macOS 14+
+(arm64 and x86_64). On other platforms pip builds from the sdist, which
+needs CMake, Eigen 3.4+ and a C++20 compiler. Mesh generation requires gmsh
+(installed automatically as a dependency). Version 1.0.0 predates the fixes
+in [CHANGELOG.md](CHANGELOG.md); pin 1.1.0 or later.
 
 From source (for development):
 
@@ -181,14 +182,14 @@ unless noted):
 
 ## Validation
 
-Validated against analytical benchmarks (WR-90/WR-42 waveguide dispersion, cavity eigenmodes, lossy-dielectric attenuation). Representative WR-90 results at ~10 elements/wavelength:
+Validated against analytical benchmarks (WR-90/WR-42 waveguide dispersion, cavity eigenmodes, lossy-dielectric attenuation). Representative WR-90 results on the 3 mm benchmark mesh (`examples/rect_waveguide.geo`, 4,227 tets):
 
 | Metric | Typical (WR-90, 7-12 GHz) | Test pass criterion |
 |--------|---------------------------|---------------------|
-| \|S21\| | 0.997-0.9997 | > 0.90 |
-| \|S11\| | 0.003-0.053 | < 0.15 |
+| \|S21\| | 0.997-0.9997 | > 0.99 |
+| \|S11\| | 0.003-0.053 | < 0.08 |
 | Phase error vs. -βL | 3-13° | < 15° |
-| Passivity \|S11\|² + \|S21\|² | ≈ 1.0 | ≤ 1.05 |
+| Passivity \|S11\|² + \|S21\|² | ≈ 1.0 | ≤ 1.01 |
 
 Numbers are from `tests/benchmark_wr90.cpp`, run in CI. A measured mesh-convergence study (`scripts/run_convergence_study.py`) shows all quantities converging with refinement — phase error at ~O(h²), and |S11| down to 5×10⁻⁴ at 18 elements/wavelength — see the [Validation Report](docs/validation.md) for the full tables and limitations.
 
@@ -285,7 +286,7 @@ If you use EdgeFEM in your research, please cite:
   author       = {Hodge, John},
   title        = {{EdgeFEM}: A 3D Finite-Element Electromagnetics Simulator for RF and mmWave},
   year         = {2026},
-  month        = feb,
+  month        = nov,
   version      = {1.1.0},
   publisher    = {GitHub},
   url          = {https://github.com/jman4162/EdgeFEM},

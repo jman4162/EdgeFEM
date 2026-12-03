@@ -139,7 +139,7 @@ jobs:
           name: sdist
           path: dist
 
+      # Trusted publishing (OIDC): PyPI must list this repository, workflow
+      # wheels.yml and environment pypi as a trusted publisher for edgefem.
       - name: Publish to PyPI
         uses: pypa/gh-action-pypi-publish@release/v1
-        with:
-          password: ${{ secrets.PYPI_API_TOKEN }}

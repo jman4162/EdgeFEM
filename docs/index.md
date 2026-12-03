@@ -11,7 +11,7 @@ EdgeFEM is an open-source full-wave frequency-domain FEM solver for RF and micro
 | **S-parameters** | Wave ports with 2D discrete port modes and assembled surface-mass ABC; lumped ports for antenna feeds |
 | **Radiation Patterns** | 3D far-field via Stratton-Chu integration |
 | **Periodic Structures** | Phase-shifted (Bloch) periodic BCs along one lattice axis, for small unit cells |
-| **Open Boundaries** | First-order ABC and a graded absorbing layer |
+| **Open Boundaries** | First-order ABC; an experimental graded absorbing layer (isotropic, matched at normal incidence only) |
 | **Python SDK** | Full scriptable API with NumPy integration |
 | **High-level Design Classes** | `RectWaveguideDesign`, `PatchAntennaDesign`, `UnitCellDesign` |
 | **Standard Exports** | Touchstone (.sNp), VTK, CSV |

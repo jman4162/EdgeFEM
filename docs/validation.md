@@ -2,7 +2,8 @@
 
 This report contains only numbers measured from code in this repository, with
 the command that reproduces each table. Platform for the reported runs:
-macOS ARM64, Clang, Release build, BiCGSTAB+ILUT solver.
+macOS ARM64 (Apple M3 Max, 14 cores, 36 GB), Apple Clang, Release build,
+default solver (BiCGSTAB with ILUT, falling back to a sparse LU).
 
 Scope: validation currently covers hollow-waveguide S-parameters, the port
 ABC scaling factor, cavity eigenmodes, and lossy-dielectric attenuation, over
@@ -11,7 +12,10 @@ roughly 5-26 GHz. See "What is NOT validated" below.
 ## WR-90 Rectangular Waveguide (7-12 GHz)
 
 Analytical reference: TE10 with |S11| = 0, |S21| = 1, phase(S21) = -βL
-(Pozar). Mesh: 4,227 tets (~10 elements/wavelength), length 50 mm.
+(Pozar). Mesh: `examples/rect_waveguide.msh` from `examples/rect_waveguide.geo`
+(characteristic length 3 mm, which is λ0/10 at 10 GHz), 4,227 tets, length
+50 mm. This is a different mesh from the convergence study below; see the
+note there.
 Port formulation: assembled surface-mass-matrix ABC with 2D discrete port
 modes (July 2026); see "Port Formulation" below.
 
@@ -28,8 +32,8 @@ Reproduce: `./build/tests/benchmark_wr90`
 
 *Phase wrapping near ±180°.
 
-Test pass criteria (deliberately loose for CI stability): |S11| < 0.15,
-|S21| > 0.90, phase error < 15°, passivity ≤ 1.05. Honest summary at this
+Test pass criteria (`tests/benchmark_wr90.cpp`): |S11| < 0.08,
+|S21| > 0.99, phase error < 15°, passivity ≤ 1.01. Honest summary at this
 mesh density: **|S21| within 0.3%, |S11| below 0.06, phase error growing
 to ~13° at the band edge** (phase error is discretization dispersion and
 shrinks ~O(h²) with refinement — see Mesh Convergence).
@@ -65,15 +69,21 @@ dominant-mode impedance, not mode-matched), TE modes of hollow guides only.
 
 Reproduce: `PYTHONPATH=build/python:python python3 scripts/run_convergence_study.py`
 
-Measured (macOS ARM64, July 2026, assembled-M_s ports):
+Elements/λ sets the Gmsh size h = λ0/N, with λ0 the free-space wavelength at
+1.5 f_c (9.84 GHz, 30.5 mm), as in `RectWaveguideDesign.generate_mesh`.
+
+Measured with 1.1.0 (December 2026, platform above). The accuracy columns
+are identical to the July 2026 run, which took 11.6 s at 18 elements/λ.
+Between the two runs the eigenmode path changed to one assembled system for
+both ports, solved on the non-PEC edges (commits 5ce00c3 and 9c7bbb1).
 
 | Elements/λ | Tets | \|S21\| | \|S21\| error | \|S11\| | Phase error | Runtime |
 |-----------|------|-------|-------------|-------|-----------|---------|
 | 5 | 452 | 0.9868 | 1.32% | 0.150 | 19.1° | <0.1 s |
 | 8 | 1,323 | 0.9978 | 0.22% | 0.037 | 8.3° | <0.1 s |
 | 10 | 2,462 | 0.9995 | 0.05% | 0.007 | 4.1° | 0.1 s |
-| 14 | 5,740 | 0.9996 | 0.04% | 0.006 | 2.2° | 0.6 s |
-| 18 | 12,233 | 0.9999 | 0.01% | 0.0005 | 0.9° | 11.6 s |
+| 14 | 5,740 | 0.9996 | 0.04% | 0.006 | 2.2° | 0.3 s |
+| 18 | 12,233 | 0.9999 | 0.01% | 0.0005 | 0.9° | 1.4 s |
 
 All quantities now converge monotonically with refinement: phase error at
 the expected ~O(h²) dispersion rate (19.1° → 0.9°), |S11| from 0.15 to
@@ -82,9 +92,15 @@ range). Before the assembled-M_s port formulation, S-parameter magnitudes
 plateaued at a 1-2% floor set by the diagonal-lumped ABC regardless of
 mesh density; that plateau is eliminated.
 
-Runtime is dominated by the sparse solve (the former dense 3D port
-eigenvector computation — 1014 s at 12k tets — is replaced by a 2D dense
-eigensolve on the port face, <0.1 s).
+Runtime is dominated by the sparse solve. Before July 2026 the port mode
+came from a dense 3D eigensolve, and the 18 elements/λ point took 1,014 s in
+total; the 2D eigensolve on the port face now takes under 0.1 s.
+
+The two WR-90 tables use different meshes. The benchmark mesh
+(`examples/rect_waveguide.geo`, 3 mm, 4,227 tets) gives 7.4° phase error at
+10 GHz; the convergence-study mesh at 10 elements/λ (h = 3.05 mm, 2,462 tets)
+gives 4.1°. Phase error depends on the mesh as well as its nominal size, so
+compare errors within one table.
 
 ## Cavity Eigenmodes
 
@@ -164,7 +180,8 @@ At density 12 EdgeFEM puts f_res at 2.3768 GHz, openEMS at 2.389 GHz
   are unit-tested at the constitutive level).
 - Lossy conductors, surface impedance, roughness.
 - Behavior near or below waveguide cutoff.
-- Any frequency outside roughly 5-26 GHz.
+- Any frequency outside roughly 5-26 GHz, apart from the 1.8-3.0 GHz patch
+  cross-check above.
 
 No comparison against commercial solvers (HFSS/CST) or measurement exists.
 

@@ -21,7 +21,7 @@ Load a Gmsh v2 format mesh file.
 **Example:**
 ```python
 mesh = em.load_gmsh("waveguide.msh")
-print(f"Nodes: {len(mesh.nodes)}, Elements: {len(mesh.elements)}")
+print(f"Nodes: {len(mesh.nodes)}, Tetrahedra: {len(mesh.tets)}")
 ```
 
 ---

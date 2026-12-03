@@ -106,7 +106,7 @@ patch_edge.set_edge_feed(
 # Generate mesh (15 elements per wavelength recommended for antennas)
 patch.generate_mesh(density=15)
 
-print(f"Mesh generated: {len(patch.mesh.elements)} elements")
+print(f"Mesh generated: {len(patch.mesh.tets)} tetrahedra")
 ```
 
 Save mesh for inspection:
@@ -400,7 +400,7 @@ patch.set_probe_feed(x_offset=0, y_offset=-5e-3)
 
 # Generate mesh
 patch.generate_mesh(density=15)
-print(f"Mesh: {len(patch.mesh.elements)} elements")
+print(f"Mesh: {len(patch.mesh.tets)} tetrahedra")
 
 # Frequency sweep
 freqs, Z_in, S11 = patch.frequency_sweep(2.0e9, 2.8e9, n_points=81, verbose=True)
