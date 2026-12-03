@@ -302,6 +302,7 @@ EdgeFEM targets small-to-medium waveguide and patch antenna problems; unit cells
 |---------|--------|-------|
 | True tensor (coordinate-stretched) PML | Planned | Current absorber (experimental) is an isotropic graded layer, eps = mu = 1 - j sigma/omega: matched only at normal plane-wave incidence. Terminating WR-90 at 10 GHz it gives \|S11\| about 0.07-0.10 (`test_pml_waveguide`) |
 | Wave port formulation | First-order single-mode ABC | Assembled surface-mass operator with 2D discrete port modes (no tuned constants); mesh-convergent S-parameters; higher-order port modes not mode-matched; accuracy degrades near cutoff |
+| Modal ports through `calculate_sparams`, `frequency_sweep`, `calculate_sparams_periodic` | Not validated | 1.0.0 port terms (\|S11\| = 2.41 on WR-90 at 8 GHz). These calls raise `ValueError` on a modal port unless `MaxwellParams.allow_unvalidated_ports = True`. Use `calculate_sparams_eigenmode` for wave ports |
 | Floquet ports / harmonic expansion | Planned | No validated unit-cell port: `UnitCellDesign` results need `experimental=True`. Periodic BC applies a Bloch phase along one lattice axis (sparse elimination, checked by `test_periodic_constraint`) |
 | Embedded element patterns | Not implemented | `compute_embedded_patterns` raises; use `calculate_sparams_with_fields` + `extract_huygens_surface` + `stratton_chu_3d` |
 | Inhomogeneous / TEM ports (coax, microstrip) | Not supported | 2D port eigensolver is scalar (hollow homogeneous guides only) |

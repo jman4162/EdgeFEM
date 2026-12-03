@@ -740,6 +740,10 @@ class UnitCellDesign:
         params.eps_r_regions = eps_regions
 
         params.use_port_abc = True
+        # Reached only with experimental=True. The Floquet ports below get the
+        # unvalidated 1.0.0 modal terms, which calculate_sparams_periodic
+        # refuses unless this is set.
+        params.allow_unvalidated_ports = True
 
         # Build Floquet ports
         # For a periodic unit cell, we create wave ports on the top (and bottom for FSS)

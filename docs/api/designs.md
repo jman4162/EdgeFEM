@@ -98,7 +98,7 @@ Compute S-parameters at a single frequency.
 **Parameters:**
 
 - `freq` - Frequency in Hz (must be above cutoff)
-- `use_eigenmode` - Eigenmode-based extraction (default; the validated path). `False` uses the unvalidated 1.0.0 modal port terms and emits a `RuntimeWarning`
+- `use_eigenmode` - Eigenmode-based extraction (default; the validated path). `False` uses the unvalidated 1.0.0 modal port terms (it sets `allow_unvalidated_ports` for that call) and emits a `RuntimeWarning`
 - `port_abc_scale` - Scale of the port operator j beta M_s. 1.0 (default) is correct for the assembled operator; a diagnostic knob, not a tuning parameter
 
 **Returns:** 2×2 complex S-parameter matrix
