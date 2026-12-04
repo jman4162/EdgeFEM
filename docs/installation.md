@@ -3,10 +3,10 @@
 ## From PyPI
 
 ```bash
-pip install edgefem==1.1.0
+pip install edgefem==1.1.1
 ```
 
-Version 1.1.0 ships wheels for CPython 3.9-3.13 on Linux x86_64
+Version 1.1.1 ships wheels for CPython 3.9-3.13 on Linux x86_64
 (glibc 2.27+) and on macOS 14+ (arm64 and x86_64). The wheels use Eigen's
 SparseLU for direct solves, so they carry no GPL code. On other platforms
 pip builds from the sdist, which needs CMake, Eigen 3.4+ and a C++20
