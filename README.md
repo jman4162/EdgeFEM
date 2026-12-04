@@ -32,7 +32,7 @@ EdgeFEM is an open-source full-wave frequency-domain FEM solver for RF and micro
 From PyPI:
 
 ```bash
-pip install edgefem==1.1.0
+pip install edgefem==1.1.1
 ```
 
 Wheels cover CPython 3.9-3.13 on Linux x86_64 (glibc 2.27+) and macOS 14+
@@ -286,8 +286,8 @@ If you use EdgeFEM in your research, please cite:
   author       = {Hodge, John},
   title        = {{EdgeFEM}: A 3D Finite-Element Electromagnetics Simulator for RF and mmWave},
   year         = {2026},
-  month        = nov,
-  version      = {1.1.0},
+  month        = dec,
+  version      = {1.1.1},
   publisher    = {GitHub},
   url          = {https://github.com/jman4162/EdgeFEM},
   license      = {MIT}

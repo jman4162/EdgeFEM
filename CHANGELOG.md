@@ -1,6 +1,10 @@
 # Changelog
 
-## Unreleased
+## 1.1.1 (2026-12-03)
+
+Documentation and packaging only; the library code is the same as 1.1.0.
+The release refreshes the PyPI project page, which showed the README of the
+1.1.0 tag.
 
 ### Documentation
 
