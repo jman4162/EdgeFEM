@@ -316,6 +316,7 @@ void test_waveguide_sparams() {
   std::cout << "  Wave impedance Z0: " << Z0_analytical << " Ω" << std::endl;
 
   MaxwellParams p;
+  p.allow_unvalidated_ports = true; // 1.0.0 modal terms under test
   p.omega = 2.0 * M_PI * freq;
 
   // Build ports

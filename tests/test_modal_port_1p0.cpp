@@ -87,6 +87,7 @@ int main() {
   for (size_t i = 0; i < kFreqs.size(); ++i) {
     const double f = kFreqs[i];
     MaxwellParams p;
+    p.allow_unvalidated_ports = true; // 1.0.0 modal terms under test
     p.omega = 2 * M_PI * f;
     check_column(
         calculate_sparams(mesh, p, bc, te10_ports(mesh, dims, f), opts),
@@ -106,6 +107,7 @@ int main() {
   // the reference run.
   {
     MaxwellParams p;
+    p.allow_unvalidated_ports = true; // 1.0.0 modal terms under test
     p.omega = 2 * M_PI * 10e9;
     const SweepResult sw = frequency_sweep(
         mesh, p, bc, te10_ports(mesh, dims, 10e9), kFreqs, opts);
@@ -119,6 +121,7 @@ int main() {
   // that no element carries forces it without changing the matrix.
   {
     MaxwellParams p;
+    p.allow_unvalidated_ports = true; // 1.0.0 modal terms under test
     p.omega = 2 * M_PI * 10e9;
     p.pml_regions.insert(-12345);
     const SweepResult sw = frequency_sweep(

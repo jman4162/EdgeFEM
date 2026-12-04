@@ -115,6 +115,7 @@ int main() {
     wp2.weights *= scale2;
 
     MaxwellParams p;
+    p.allow_unvalidated_ports = true; // 1.0.0 modal terms under test
     p.omega = omega;
 
     std::vector<WavePort> ports{wp1, wp2};
@@ -138,6 +139,7 @@ int main() {
                                                     mode2, bc.dirichlet_edges);
 
     MaxwellParams p;
+    p.allow_unvalidated_ports = true; // 1.0.0 modal terms under test
     p.omega = omega;
 
     std::vector<WavePort> ports{wp1, wp2};
@@ -161,6 +163,7 @@ int main() {
                                                     mode2, bc.dirichlet_edges);
 
     MaxwellParams p;
+    p.allow_unvalidated_ports = true; // 1.0.0 modal terms under test
     p.omega = omega;
 
     std::vector<WavePort> ports{wp1, wp2};
@@ -194,6 +197,7 @@ int main() {
                                                     mode2, bc.dirichlet_edges);
 
     MaxwellParams p;
+    p.allow_unvalidated_ports = true; // 1.0.0 modal terms under test
     p.omega = omega;
     p.use_port_abc = true;
     p.port_abc_type = abc.first;
@@ -219,6 +223,7 @@ int main() {
                                                     mode2, bc.dirichlet_edges);
 
     MaxwellParams p;
+    p.allow_unvalidated_ports = true; // 1.0.0 modal terms under test
     p.omega = omega;
     p.use_port_abc = true;
     p.port_abc_type = abc.first;
@@ -254,6 +259,7 @@ int main() {
     wp2.weights *= scale2;
 
     MaxwellParams p;
+    p.allow_unvalidated_ports = true; // 1.0.0 modal terms under test
     p.omega = omega;
 
     std::vector<WavePort> ports{wp1, wp2};
@@ -281,6 +287,7 @@ int main() {
     wp2.weights *= scale2;
 
     MaxwellParams p;
+    p.allow_unvalidated_ports = true; // 1.0.0 modal terms under test
     p.omega = omega;
 
     std::vector<WavePort> ports{wp1, wp2};
@@ -317,6 +324,7 @@ int main() {
     wp2.weights *= scale2;
 
     MaxwellParams p;
+    p.allow_unvalidated_ports = true; // 1.0.0 modal terms under test
     p.omega = omega;
     p.use_port_abc = true;
     p.port_abc_type = PortABCType::Beta;

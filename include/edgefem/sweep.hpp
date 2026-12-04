@@ -99,7 +99,9 @@ struct SweepResult {
 /// @param keep Field solutions to return (none by default). Kept fields come
 ///        from the same factorization as the S-matrix: no extra solve.
 /// @return SweepResult with S-matrix at each frequency and the kept fields
-/// @throws std::invalid_argument if a kept index is out of range
+/// @throws std::invalid_argument if a kept index is out of range, or if
+///         `ports` holds a Modal port and p.allow_unvalidated_ports is false
+///         (Modal port S-parameters use the unvalidated 1.0.0 terms)
 SweepResult
 frequency_sweep(const Mesh &mesh, const MaxwellParams &p, const BC &bc,
                 const std::vector<WavePort> &ports,

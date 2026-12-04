@@ -217,12 +217,14 @@ The port terms depend on `WavePort.kind`:
   `build_wave_port_from_eigenvector`, hand-built ports): the 1.0.0 terms,
   load w w^H / Z0, source 2 w / sqrt(Z0), S(j, i) = V_j / sqrt(Z0_i) -
   delta_ij. **Not validated**: WR-90 with analytic TE10 weights gives
-  |S11| = 2.41 at 8 GHz. Each call emits a `RuntimeWarning` (and a one-time
-  stderr line from the C++ side). Use `calculate_sparams_eigenmode` for
-  modal ports.
+  |S11| = 2.41 at 8 GHz. The call raises `ValueError` unless
+  `params.allow_unvalidated_ports = True`; with the flag it runs and emits a
+  `RuntimeWarning` (and a one-time stderr line from the C++ side). Use
+  `calculate_sparams_eigenmode` for modal ports.
 
-The same applies to `calculate_sparams_with_fields`, `frequency_sweep`,
-`assemble_maxwell` and `calculate_sparams_periodic`.
+The same applies to `calculate_sparams_with_fields`, `frequency_sweep` and
+`calculate_sparams_periodic`. `assemble_maxwell` does not raise; it builds the
+1.0.0 terms and emits the `RuntimeWarning`.
 
 ```python
 S, fields = em.calculate_sparams_with_fields(mesh, params, bc, ports, opts)
@@ -258,8 +260,10 @@ Compute S-parameters for periodic structures with Floquet boundary conditions.
     1.0.0 port terms. On a bare grounded slab (eps_r 3.5, 1 mm, port plane
     14.99 mm above it) arg(R) is -170.59, -174.06, -175.97 deg at 8, 10,
     12 GHz against the analytic -127.67, +155.07, +77.58 deg
-    (`python/tests/test_unit_cell_design.py`, marked `known_issue`). Each
-    call emits a `RuntimeWarning`.
+    (`python/tests/test_unit_cell_design.py`, marked `known_issue`). The
+    call raises `ValueError` unless `params.allow_unvalidated_ports = True`,
+    and then emits a `RuntimeWarning`. `UnitCellDesign` sets the flag when
+    built with `experimental=True`.
 
 ---
 

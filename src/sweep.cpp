@@ -262,6 +262,7 @@ SweepResult frequency_sweep(const Mesh &mesh, const MaxwellParams &p,
     return result;
   }
   check_port_kinds(ports);
+  check_modal_ports_allowed(ports, p, "frequency_sweep");
   warn_modal_sparams(ports);
 
   // K/M separation needs frequency-independent materials and port terms:

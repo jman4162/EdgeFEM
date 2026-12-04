@@ -100,6 +100,13 @@ struct MaxwellParams {
   // Unused: no code path reads it (calculate_sparams_eigenmode is the
   // eigenmode path). Kept so existing callers that set it still compile.
   bool use_eigenmode_excitation = false;
+  // Modal and Floquet ports (any port not built by build_lumped_port) get
+  // the 1.0.0 port terms in calculate_sparams(_with_fields),
+  // frequency_sweep and calculate_sparams_periodic, and their S-parameters
+  // are not validated (WR-90 gives |S11| = 2.41 at 8 GHz). Those functions
+  // throw std::invalid_argument on a Modal port unless this is true.
+  // calculate_sparams_eigenmode is the validated modal path and ignores it.
+  bool allow_unvalidated_ports = false;
 
   /// Get effective permittivity for a given physical region tag
   /// (non-dispersive). Returns region-specific value if defined, otherwise
@@ -247,11 +254,18 @@ void fill_sparam_column(Eigen::MatrixXcd &S, int active,
 bool has_modal_ports(const std::vector<WavePort> &ports);
 
 /// Prints a warning to stderr, once per process, when `ports` holds a Modal
-/// port: modal and Floquet port S-parameters are not validated in this
-/// release. assemble_maxwell (so also assemble_maxwell_periodic),
-/// calculate_sparams(_with_fields), frequency_sweep and
-/// calculate_sparams_periodic call it; calculate_sparams_eigenmode does not.
+/// port: modal and Floquet port fields and S-parameters are not validated
+/// in this release. assemble_maxwell (so also assemble_maxwell_periodic)
+/// calls it, as do the S-parameter functions when p.allow_unvalidated_ports
+/// lets a Modal port through; calculate_sparams_eigenmode does not.
 void warn_modal_sparams(const std::vector<WavePort> &ports);
+
+/// Throws std::invalid_argument when `ports` holds a Modal port and
+/// p.allow_unvalidated_ports is false. calculate_sparams(_with_fields),
+/// frequency_sweep and calculate_sparams_periodic call it; the message
+/// names `caller` and points to calculate_sparams_eigenmode.
+void check_modal_ports_allowed(const std::vector<WavePort> &ports,
+                               const MaxwellParams &p, const char *caller);
 
 /// Throws std::invalid_argument when `ports` holds both Lumped and Modal
 /// ports: their S definitions differ, so calculate_sparams(_with_fields),
@@ -261,10 +275,10 @@ void check_port_kinds(const std::vector<WavePort> &ports);
 /// N-port S-matrix: the loaded system is assembled and factored once
 /// (direct solver) and solved for one right-hand side per port. The
 /// factored system holds only the non-Dirichlet edges (FreeDofs); a failed
-/// solve gives a NaN column. Lumped ports get the gap-port terms; Modal
-/// ports get the 1.0.0 terms, whose S-parameters are not validated (one-time
-/// stderr warning). Modal ports are verified only through
-/// calculate_sparams_eigenmode.
+/// solve gives a NaN column. Lumped ports get the gap-port terms. Modal
+/// ports get the 1.0.0 terms, whose S-parameters are not validated: a Modal
+/// port throws std::invalid_argument unless p.allow_unvalidated_ports is
+/// set. Modal ports are verified only through calculate_sparams_eigenmode.
 Eigen::MatrixXcd calculate_sparams(const Mesh &mesh, const MaxwellParams &p,
                                    const BC &bc,
                                    const std::vector<WavePort> &ports,
@@ -297,8 +311,9 @@ void normalize_port_weights(const Mesh &mesh, const MaxwellParams &p,
 /// Calculate S-parameters with periodic boundary conditions, for unit cell
 /// simulations under Floquet excitation. Port terms as in
 /// calculate_sparams. Floquet ports built with build_wave_port are Modal:
-/// their S-parameters use the 1.0.0 terms and are not validated (one-time
-/// stderr warning).
+/// their S-parameters use the 1.0.0 terms and are not validated, so the
+/// call throws std::invalid_argument unless p.allow_unvalidated_ports is
+/// set.
 Eigen::MatrixXcd calculate_sparams_periodic(const Mesh &mesh,
                                             const MaxwellParams &p,
                                             const BC &bc, const PeriodicBC &pbc,

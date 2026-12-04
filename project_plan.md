@@ -1,5 +1,10 @@
 # EdgeFEM — Project Plan, README, and Agents
 
+> **Historical document.** This is the August 2025 planning document. Its checkboxes are not a
+> status report; several unchecked items have since been built, and items that were checked
+> without being built have been corrected below. For what EdgeFEM does today, see the
+> "Current Limitations" table in [README.md](README.md) and [docs/validation.md](docs/validation.md).
+
 This document contains three sections:
 
 1. **Sprint Plan & Detailed Task Breakdown**
@@ -68,10 +73,10 @@ This amends the earlier System Design Specification:
 * [x] Add top‑level `CMakeLists.txt` and Eigen finder
 * [x] Implement Gmsh v2 loader (nodes, Tri3, Tet4) + tests
 * [x] Implement scalar Tet4 gradients/volume utilities
-* [x] Assemble scalar Helmholtz (stiffness/mass) + Dirichlet elimination
+* [ ] Assemble scalar Helmholtz (stiffness/mass) + Dirichlet elimination (not built: `assemble_scalar_helmholtz` in `include/edgefem/fem.hpp` is a stub that returns the identity)
 * [x] Minimal iterative solver (BiCGSTAB + ILUT) wrapper
 * [x] Example mesh & run script; smoke test prints
-* [x] CI workflow (Linux + Windows), cache dependencies
+* [x] CI workflow on Linux and macOS (no Windows job)
 * [x] Static analysis: clang‑tidy config and baseline cleanup
 * [x] macOS Apple Silicon (M3 Max) local build smoke test (Xcode clang + Homebrew deps)
 * [x] Add `tools/scripts/setup_macos.sh` and README Mac instructions
@@ -95,8 +100,8 @@ This amends the earlier System Design Specification:
 * [x] Edge (Whitney 1‑form) basis on Tet4; edge indexing map
 * [x] Compute curl(N\_i) and N\_i·N\_j integrals; numerical quadrature
 * [x] Material constants (ε, μ, tanδ) homogeneous; complex arithmetic
-* [x] Boundary ops: PEC (Dirichlet on tangential E), PMC
-* [x] Unit tests: patch vs manufactured solution; eigen cavity sanity
+* [x] Boundary ops: PEC (Dirichlet on tangential E). PMC exists only as the natural boundary condition on untagged faces; there is no PMC or symmetry-plane API
+* [x] Unit tests: eigen cavity sanity (`test_cavity_eigenmodes`). No manufactured-solution test exists
 
 **Acceptance:** Convergence order verified on manufactured problem; cavity eigenfreq within 1%.
 
@@ -114,10 +119,10 @@ This amends the earlier System Design Specification:
 
 **Tasks:**
 
-* [x] 2D eigen‑solver (shift‑invert) with PEC/PMC on port boundary
+* [x] 2D eigensolver: dense generalized eigensolve with PEC on the port boundary (no shift-invert, no PMC)
 * [ ] Compute modal fields, Z0, power normalization
 * [ ] Coupling from port mode to 3D boundary; excitation RHS
-* [x] Lumped ports (terminal) + de‑embedding plane support
+* [x] Lumped ports (terminal). De-embedding to a reference plane is not implemented
 * [x] Post: S‑matrix assembly from fields/port powers; write .sNp
 * [ ] Tests: WR‑90 waveguide S11 near cutoff, coax line Z0
 
