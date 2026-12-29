@@ -112,12 +112,39 @@ void test_aspect_ratio() {
   std::cout << "  Aspect ratio: " << report.max_aspect_ratio << std::endl;
 }
 
+// A good tet with 1 um edges has V = 1.7e-19 m^3; a flat one with 1 m edges
+// and a height of 1e-10 m has V = 1.7e-11 m^3. Only the flat one is
+// degenerate.
+void test_degenerate_is_relative_to_size() {
+  std::cout << "test_degenerate_is_relative_to_size..." << std::endl;
+  auto one_tet = [](double size, double height) {
+    Mesh mesh;
+    mesh.nodes.push_back({0, {0, 0, 0}});
+    mesh.nodes.push_back({1, {size, 0, 0}});
+    mesh.nodes.push_back({2, {0, size, 0}});
+    mesh.nodes.push_back({3, {0, 0, height}});
+    for (int i = 0; i < 4; ++i)
+      mesh.nodeIndex[i] = i;
+    Element tet;
+    tet.id = 0;
+    tet.type = ElemType::Tet4;
+    tet.conn = {0, 1, 2, 3};
+    mesh.tets.push_back(tet);
+    return validate_mesh(mesh);
+  };
+  CHECK(one_tet(1e-6, 1e-6).is_valid());
+  CHECK(one_tet(1.0, 1e-10).num_degenerate_tets == 1);
+  CHECK(one_tet(1.0, 0.0).num_degenerate_tets == 1);
+  CHECK(one_tet(1e-6, -1e-6).num_inverted_tets == 1);
+}
+
 int main() {
   test_tet_volume_positive();
   test_tet_volume_inverted();
   test_tet_volume_degenerate();
   test_validate_mesh_good();
   test_aspect_ratio();
+  test_degenerate_is_relative_to_size();
   std::cout << "All mesh quality tests passed!" << std::endl;
   return edgefem_test::exit_code();
 }

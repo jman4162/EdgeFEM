@@ -3,7 +3,7 @@ EdgeFEM - 3D FEM Electromagnetic Simulator
 
 A finite-element electromagnetics solver (lowest-order Nedelec elements,
 time convention exp(+j omega t)) for waveguides and probe-fed patch
-antennas; periodic unit cells are experimental. Validated: WR-90/WR-42
+antennas; layered periodic unit cells. Validated: WR-90/WR-42
 wave ports (7-12, 20-26 GHz) and a 2.45 GHz patch (docs/validation.md).
 
 Example usage:
@@ -53,11 +53,12 @@ __all__ = [
     "MaxwellParams", "MaxwellAssembly", "PortABCType",
     "assemble_maxwell", "assemble_maxwell_periodic",
     "calculate_sparams", "calculate_sparams_with_fields",
-    "calculate_sparams_periodic",
+    "calculate_sparams_periodic", "calculate_sparams_floquet",
     "calculate_sparams_eigenmode", "calculate_sparams_eigenmode_with_fields",
     "frequency_sweep", "SweepResult", "SweepField",
     "WavePort", "PortKind", "PortMode", "ModePolarization", "RectWaveguidePort",
-    "build_wave_port_2d", "build_lumped_port", "LumpedPortConfig",
+    "build_wave_port_2d", "build_tem_port", "build_floquet_port",
+    "build_lumped_port", "LumpedPortConfig",
     "LumpedPortWeightMode",
     "build_wave_port", "solve_port_eigens", "solve_te10_mode",
     "extract_surface_mesh", "populate_te10_field",

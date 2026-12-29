@@ -107,6 +107,33 @@ WavePort build_wave_port_2d(const Mesh &mesh, int surface_tag,
                             const std::unordered_set<int> &pec_edges,
                             double target_kc_sq);
 
+/// Port that carries the TEM wave of a box with PEC walls normal to
+/// `polarization` and PMC (natural) walls parallel to it: the field is
+/// uniform over the face and points along `polarization`. Use it with
+/// calculate_sparams_eigenmode. The box is one cell of an infinite array at
+/// normal incidence when the cell is mirror-symmetric in both directions.
+/// @param mesh The full 3D mesh
+/// @param surface_tag Physical tag of the port surface (a plane z = const)
+/// @param polarization Direction of E in the plane of the port; any length
+WavePort build_tem_port(const Mesh &mesh, int surface_tag,
+                        const Eigen::Vector3d &polarization);
+
+/// Port that carries the specular (0, 0) Floquet mode of a cell on a plane
+/// z = const: a plane wave at angle theta from the z axis whose transverse
+/// wave vector k_t = k0 sin(theta) (cos(phi), sin(phi)) points along phi.
+/// TE has E along (-sin(phi), cos(phi)); TM has its tangential E along
+/// (cos(phi), sin(phi)). The weights are the exact line integrals of the
+/// mode exp(-j k_t . r) along each edge and depend on k0, so build the
+/// ports again at every frequency. Use them with
+/// calculate_sparams_floquet, whose periodic faces need the phase of the
+/// same k_t (set_floquet_phase). Both ports of a cell use the same angles.
+/// Higher Floquet modes are not absorbed: keep the port far enough from the
+/// structure for them to decay, and the period below the grating-lobe limit.
+/// The medium at the port may be a dielectric but must have mu_r = 1, as for
+/// the other ports of calculate_sparams_eigenmode.
+WavePort build_floquet_port(const Mesh &mesh, int surface_tag, double k0,
+                            double theta, double phi, ModePolarization pol);
+
 /// Assemble the port surface mass matrix
 ///   M_s[i][j] = ∫_S (n̂×N_i)·(n̂×N_j) dS = ∫_S N_i·N_j dS
 /// over the triangles of the port surface, in GLOBAL edge indexing

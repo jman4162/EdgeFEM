@@ -128,8 +128,8 @@ port ABC interacts with the complex propagation constant.
 `tests/test_dielectric_slab_fresnel.cpp` solves `examples/dielectric_slab.msh`
 (10 x 10 x 30 mm, eps_r = 4 slab 3 mm thick, 2 mm mesh). PEC on the x
 faces and natural (PMC) y faces make the x-polarized TEM plane wave an exact
-mode of the box, so a TEM port (kc = 0, weights = edge x extent) with the
-eigenmode port operator gives the plane-wave S-parameters. Against the
+mode of the box, so `build_tem_port` with the eigenmode port operator gives
+the plane-wave S-parameters. Against the
 analytic slab referred to the port planes:
 
 | f (GHz) | \|S11 - ref\| | \|S21 - ref\| | arg S21 error |
@@ -139,10 +139,55 @@ analytic slab referred to the port planes:
 | 12 | 0.046 | 0.044 | 2.6 deg |
 
 Pass criteria: 0.06 and 4 deg, lossless (|S11|^2 + |S21|^2 within 0.02 of 1)
-and S21 = S12. This is normal incidence only; oblique incidence needs a
-Floquet port. Reproduce: `./build/tests/test_dielectric_slab_fresnel`.
+and S21 = S12. Reproduce: `./build/tests/test_dielectric_slab_fresnel`.
 (The mesh's side-face names were swapped: tags 3/4 are the y faces and 5/6
 the x faces; the names are now correct.)
+
+## Unit-cell ports (FEM against closed forms, 10 GHz)
+
+`python/tests/test_cell_ports.py`. The slab is 3 mm thick in a 4 x 4 x 15 mm
+box. Errors are the larger of |S11 - ref| and |S21 - ref| at the port planes.
+
+TEM port, normal incidence, by element size:
+
+| eps_r | mu_r | 2 mm | 1 mm | 0.5 mm |
+|-------|------|------|------|--------|
+| 4 | 1 | 0.0189 | 0.0055 | 0.0015 |
+| 4 - 0.4j | 1 | 0.0171 | 0.0052 | 0.0014 |
+| 1 | 4 | 0.0161 | 0.0061 | 0.0015 |
+| 2 | 2 | 0.0251 | 0.0084 | 0.0022 |
+| 3 - 0.3j | 1.5 - 0.15j | 0.0244 | 0.0080 | 0.0021 |
+| -2 - 0.1j | 1 | 0.0183 | 0.0051 | 0.0015 |
+| -2 - 0.1j | -1.5 - 0.1j | 0.0112 | 0.0031 | 0.0008 |
+
+Pass criteria: 0.01 at 1 mm, and at least 3 times smaller at 0.5 mm.
+
+Floquet port, eps_r = 4 - 0.1j, 1 mm elements, periodic in x and y, incidence
+planes at 0 and 35 deg from the x axis (the larger of the two is shown):
+
+| Polarization | 0 deg | 30 deg | 45 deg | 60 deg |
+|--------------|-------|--------|--------|--------|
+| TE | 0.0052 | 0.0052 | 0.0046 | 0.0040 |
+| TM | 0.0054 | 0.0069 | 0.0076 | 0.0060 |
+
+Pass criterion: 0.02.
+
+A zero-thickness strip 2 mm wide in a 4 mm period, against Marcuvitz's grid
+reactance (Waveguide Handbook, sec. 5.18 and 5.19). The field is singular at
+the metal edge, so the error falls about in proportion to the element size
+there rather than with its square:
+
+| Element size at the edge | 25 um | 12 um | 6 um |
+|--------------------------|-------|-------|------|
+| E along the strip | 2.4% | 1.4% | 0.9% |
+| E across the strip | 3.6% | 2.2% | 1.4% |
+
+Pass criterion: 3%, at 25 um along and 12 um across.
+
+`UnitCellDesign` on the grounded slab of `test_grounded_slab_reflection_phase`
+(eps_r 3.5, 1 mm, 466 tets), 8 to 12 GHz, TE and TM, 0 to 60 deg: phase error
+at most 1.9 deg, |R| within 4e-4 of 1. Pass criteria: 3 deg and 1e-3 up to 45
+deg.
 
 ## Probe-fed patch (2.45 GHz FR-4)
 
@@ -163,14 +208,13 @@ At density 12 EdgeFEM puts f_res at 2.3768 GHz, openEMS at 2.389 GHz
   ln(r1/r0)) gives |S11| <= 0.028, |S21| >= 0.9995 and phase(S21) within
   0.7 / 1.8 / 3.9 deg of -k0 L at 2 / 5 / 10 GHz. Until 2026-11 the coax
   mesh tagged only half of the conductor walls as PEC.
-- Periodic/unit-cell reflection against literature; oblique incidence.
-  Floquet ports (`build_wave_port` with `calculate_sparams_periodic`) use
-  the 1.0.0 modal port terms. Bare grounded slab (eps_r 3.5, 1 mm, port
-  plane 14.99 mm above it, 466 tets): arg(R) -170.59 / -174.06 / -175.97
-  deg at 8 / 10 / 12 GHz against the analytic -127.67 / +155.07 / +77.58
-  deg (`test_grounded_slab_reflection_phase`, `known_issue`). The periodic
-  BC itself is checked by `test_periodic_constraint` (pair orientation,
-  Bloch phase, elimination round trip).
+- Unit cells with a patterned element against measurement or another solver;
+  incidence beyond 60 deg; periods above the grating-lobe limit (the Floquet
+  port absorbs the specular mode only).
+- Floquet S-parameters from `build_wave_port` with
+  `calculate_sparams_periodic`, which keep the 1.0.0 modal port terms: 30 to
+  106 deg of phase error on the grounded slab above. Use `build_floquet_port`
+  with `calculate_sparams_floquet`.
 - Modal-port S-parameters from `calculate_sparams`, `frequency_sweep` and
   `calculate_sparams_periodic` (any port not built by `build_lumped_port`).
   They use the 1.0.0 port terms and are not passive in general: WR-90 with

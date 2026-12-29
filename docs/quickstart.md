@@ -111,12 +111,10 @@ D = patch.directivity(2.4e9)
 print(f"Directivity: {10*np.log10(D):.1f} dBi")
 ```
 
-## Unit Cell / Metasurface Example (experimental)
+## Unit Cell / Metasurface Example
 
-`UnitCellDesign` has no validated Floquet port yet: on a bare grounded slab
-|R| = 1 but arg(R) is 30–106 deg off the analytic value, and the periodic
-BC covers the x faces only. Patches, slots and vias are not meshed. The
-results need an explicit opt-in:
+`UnitCellDesign` solves a layered substrate under a TE or TM plane wave.
+Patches, slots and vias are not meshed.
 
 ```python
 from edgefem.designs import UnitCellDesign
@@ -126,11 +124,12 @@ cell = UnitCellDesign(
     period_y=5e-3,
     substrate_height=1.0e-3,
     substrate_eps_r=3.5,
-    experimental=True,          # results below are not validated
 )
 cell.generate_mesh(density=20)
-R, T = cell.reflection_transmission(10e9)
+R, T = cell.reflection_transmission(10e9, theta=30, pol="TM")
 ```
+
+R and T are ratios of the tangential electric field at the port planes.
 
 ## Low-Level API Example
 

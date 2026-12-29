@@ -11,13 +11,6 @@ import os
 from typing import Optional, Tuple, List, Dict
 import numpy as np
 
-_NOT_VALIDATED = (
-    "UnitCellDesign.{name}: no validated Floquet port yet. The current port "
-    "(build_wave_port with calculate_sparams_periodic, the 1.0.0 modal "
-    "terms) misses the analytic phase of a bare grounded slab by 30 to "
-    "106 deg (docs/validation.md). Pass experimental=True to the "
-    "constructor to run it anyway.")
-
 _NOT_MESHED = (
     "UnitCellDesign.{name}: this geometry is not meshed: generate_mesh() "
     "builds the bare substrate (and ground) only, so the element would be "
@@ -28,22 +21,20 @@ import pyedgefem as em
 
 class UnitCellDesign:
     """
-    Periodic unit cell (experimental: no validated Floquet port yet).
+    Periodic unit cell of a layered substrate.
 
     Status:
     - generate_mesh() builds a substrate (on a ground plane, or with air
       below for an FSS) with periodic x and y faces. Patches, slots and
       vias are not meshed; add_patch/add_slot/add_via raise.
-    - reflection_transmission() uses build_wave_port ports with
-      calculate_sparams_periodic (the 1.0.0 modal port terms) and the x
-      periodic pairs only. On a bare grounded slab |R| = 1 but the phase
-      is 30 to 106 deg off (docs/validation.md). It, and the methods built
-      on it (frequency_sweep_reflection, surface_impedance,
-      effective_parameters, export_touchstone), raise NotImplementedError
-      unless the design is built with experimental=True.
-    - The NRW extraction (_nrw) and the surface-impedance formula are
-      correct for S-parameters that are; they are checked on analytic slab
-      data.
+    - reflection_transmission() uses build_floquet_port ports with
+      calculate_sparams_floquet and both periodic pairs, at any angle below
+      grazing. It is checked against the exact dielectric slab and grounded
+      slab, TE and TM (docs/validation.md). Only the specular mode is
+      absorbed at the ports, so keep the period below the grating-lobe
+      limit.
+    - effective_parameters() uses the principal branch of the logarithm: it
+      is right only for slabs thinner than half a wavelength inside.
 
     The unit cell is oriented with:
     - X, Y: in-plane periodic directions
@@ -56,10 +47,9 @@ class UnitCellDesign:
             period_y=5e-3,
             substrate_height=1.0e-3,
             substrate_eps_r=3.5,
-            experimental=True,
         )
         cell.generate_mesh(density=20)
-        R, T = cell.reflection_transmission(10e9)  # not validated
+        R, T = cell.reflection_transmission(10e9, theta=30.0, pol="TM")
     """
 
     # Physical tag assignments
@@ -100,9 +90,8 @@ class UnitCellDesign:
             air_height_above: Air region above substrate. If None, uses lambda/2 at 10 GHz.
             air_height_below: Air region below for FSS (None = no bottom air, has ground)
             has_ground_plane: Whether there's a PEC ground plane at z=0 (default: True)
-            experimental: Allow reflection_transmission() and the methods
-                built on it although their Floquet port is not validated
-                (default: False, which raises NotImplementedError)
+            experimental: No effect. Until 1.1.1 it unlocked
+                reflection_transmission(), whose port was not validated.
         """
         self.period_x = period_x
         self.period_y = period_y
@@ -454,15 +443,17 @@ class UnitCellDesign:
         surf_id += 1
         loop_id += 1
 
-        # Bottom port or ground
+        # Bottom port
         if pt_bottom:
             surf_data['port_bottom'] = create_quad_surface(lines_data['bottom_h'], surf_id, loop_id)
             surf_id += 1
             loop_id += 1
-        else:
-            surf_data['ground'] = create_quad_surface(lines_data['ground_h'], surf_id, loop_id)
-            surf_id += 1
-            loop_id += 1
+
+        # Bottom of the substrate: the ground plane, or the interface to the
+        # air below
+        surf_data['ground'] = create_quad_surface(lines_data['ground_h'], surf_id, loop_id)
+        surf_id += 1
+        loop_id += 1
 
         # Substrate top surface (where patches go)
         surf_data['sub_top'] = create_quad_surface(lines_data['sub_top_h'], surf_id, loop_id)
@@ -516,16 +507,8 @@ class UnitCellDesign:
         loop_id += 1
 
         # Substrate
-        if pt_bottom:
-            ground_or_bottom = surf_data.get('ground', surf_data.get('port_bottom'))
-        else:
-            ground_or_bottom = surf_data['ground']
-
-        # For substrate, we need top at sub_top and bottom at ground level
-        # But we already used sub_top for air_above, so we need internal surface
-        # Actually for simple case without patches, substrate bottom is ground surface
         sub_surfs = [
-            surf_data['sub_top'], ground_or_bottom,
+            surf_data['sub_top'], surf_data['ground'],
             surf_data['per_y_neg_sub'], surf_data['per_x_pos_sub'],
             surf_data['per_y_pos_sub'], surf_data['per_x_neg_sub']
         ]
@@ -539,7 +522,7 @@ class UnitCellDesign:
         vol_air_below = None
         if pt_bottom:
             below_surfs = [
-                ground_or_bottom, surf_data['port_bottom'],
+                surf_data['ground'], surf_data['port_bottom'],
                 surf_data['per_y_neg_below'], surf_data['per_x_pos_below'],
                 surf_data['per_y_pos_below'], surf_data['per_x_neg_below']
             ]
@@ -556,7 +539,7 @@ class UnitCellDesign:
         lines.append("// Physical groups")
 
         # PEC surfaces
-        if self.has_ground_plane and 'ground' in surf_data:
+        if self.has_ground_plane:
             lines.append(f'Physical Surface({self._TAG_GROUND_PLANE}) = {{{surf_data["ground"]}}};')
 
         # Ports
@@ -700,23 +683,11 @@ class UnitCellDesign:
             pol: Polarization ('TE' or 'TM', default: 'TE')
 
         Returns:
-            Tuple of (R, T) complex coefficients, referred to the port
+            Tuple of (R, T), ratios of the tangential electric field (a
+            metal wall gives R = -1 for TE and TM), referred to the port
             planes (air_height_above above the substrate, air_height_below
             below it)
-
-        Raises:
-            NotImplementedError: unless the design was built with
-                experimental=True (the Floquet port is not validated).
-            ValueError: for incidence with k_y != 0; only the x faces are
-                periodic.
         """
-        if not self.experimental:
-            raise NotImplementedError(
-                _NOT_VALIDATED.format(name="reflection_transmission"))
-        if abs(np.sin(np.deg2rad(theta)) * np.sin(np.deg2rad(phi))) > 1e-12:
-            raise ValueError(
-                "UnitCellDesign: only phi = 0 or 180 deg (k_y = 0) is "
-                "supported; the periodic BC is applied on the x faces only")
         if self._mesh is None:
             raise RuntimeError("Mesh not generated. Call generate_mesh() first.")
 
@@ -739,40 +710,21 @@ class UnitCellDesign:
             eps_regions[self._TAG_AIR_BELOW] = complex(1.0, 0.0)
         params.eps_r_regions = eps_regions
 
-        params.use_port_abc = True
-        # Reached only with experimental=True. The Floquet ports below get the
-        # unvalidated 1.0.0 modal terms, which calculate_sparams_periodic
-        # refuses unless this is set.
-        params.allow_unvalidated_ports = True
-
-        # Build Floquet ports
-        # For a periodic unit cell, we create wave ports on the top (and bottom for FSS)
-        # port surfaces. These represent plane wave modes in free space.
-        ports = []
         mode_pol = em.ModePolarization.TE if pol == 'TE' else em.ModePolarization.TM
-
-        # Top port (always present)
-        top_surface = em.extract_surface_mesh(self._mesh, self._TAG_PORT_TOP)
-        top_modes = em.solve_port_eigens(
-            top_surface.mesh, 1, omega, 1.0, 1.0, mode_pol
-        )
-        if top_modes:
-            top_port = em.build_wave_port(self._mesh, top_surface, top_modes[0])
-            ports.append(top_port)
-
-        # Bottom port (only for FSS - structures without ground plane)
+        tags = [self._TAG_PORT_TOP]
         if self.is_fss:
-            bottom_surface = em.extract_surface_mesh(self._mesh, self._TAG_PORT_BOTTOM)
-            bottom_modes = em.solve_port_eigens(
-                bottom_surface.mesh, 1, omega, 1.0, 1.0, mode_pol
-            )
-            if bottom_modes:
-                bottom_port = em.build_wave_port(self._mesh, bottom_surface, bottom_modes[0])
-                ports.append(bottom_port)
-
-        # Calculate S-parameters with periodic BCs
-        S = em.calculate_sparams_periodic(
-            self._mesh, params, self._bc, self._pbc_x, ports
+            tags.append(self._TAG_PORT_BOTTOM)
+        ports = [
+            em.build_floquet_port(self._mesh, tag, omega / c0,
+                                  np.deg2rad(theta), np.deg2rad(phi), mode_pol)
+            for tag in tags
+        ]
+        # At 8,000 tets the iterative solver takes over a minute, LU 0.7 s.
+        opts = em.SolveOptions()
+        opts.use_direct = True
+        S = em.calculate_sparams_floquet(
+            self._mesh, params, self._bc, [self._pbc_x, self._pbc_y], ports,
+            opts,
         )
 
         # Extract reflection and transmission
@@ -826,6 +778,13 @@ class UnitCellDesign:
 
         return freqs, np.array(R_list), np.array(T_list)
 
+    @staticmethod
+    def _need_normal_incidence(name, kwargs):
+        if kwargs.get("theta", 0.0) != 0.0:
+            raise ValueError(
+                f"{name} holds at normal incidence only (theta=0); use "
+                "reflection_transmission() for other angles")
+
     def surface_impedance(
         self,
         freq: float,
@@ -845,6 +804,7 @@ class UnitCellDesign:
         Returns:
             Complex surface impedance (ohms)
         """
+        self._need_normal_incidence("surface_impedance", kwargs)
         Z0 = 376.730313668  # Free-space impedance
 
         R_port, _ = self.reflection_transmission(freq, **kwargs)
@@ -883,6 +843,7 @@ class UnitCellDesign:
                 "(air_height_below must be set, has_ground_plane=False)"
             )
 
+        self._need_normal_incidence("effective_parameters", kwargs)
         c0 = 299792458.0
         R, T = self.reflection_transmission(freq, **kwargs)
         k0 = 2 * np.pi * freq / c0

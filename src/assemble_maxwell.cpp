@@ -92,9 +92,10 @@ constexpr double eta0 = mu0 * c0; // free-space impedance ≈ 377 ohms
 //   S(j, i) = V_j / sqrt(Z0_i) - delta_ij, V_j = w_j^H x  (fill_sparam_column)
 // These have no derivation behind them and their S-parameters are not
 // validated (WR-90 with analytic TE10 weights gives |S11| = 2.4 at 8 GHz);
-// calculate_sparams_eigenmode is the validated modal path. The S-parameter
-// functions throw on a Modal port unless MaxwellParams::
-// allow_unvalidated_ports is set; assemble_maxwell prints a one-time warning.
+// calculate_sparams_eigenmode and calculate_sparams_floquet are the validated
+// modal paths. The other S-parameter functions throw on a Modal port unless
+// MaxwellParams::allow_unvalidated_ports is set; assemble_maxwell prints a
+// one-time warning.
 
 namespace {
 bool port_has_load(const WavePort &port) {
@@ -150,8 +151,8 @@ void warn_modal_sparams(const std::vector<WavePort> &ports) {
                "build_lumped_port) get the 1.0.0 port terms in "
                "assemble_maxwell, calculate_sparams, frequency_sweep and "
                "calculate_sparams_periodic. Their S-parameters and fields "
-               "are not validated in this release. calculate_sparams_"
-               "eigenmode is the validated modal path."
+               "are not validated. Use calculate_sparams_eigenmode for wave "
+               "ports and calculate_sparams_floquet for unit cells."
             << std::endl;
 }
 
@@ -164,8 +165,9 @@ void check_modal_ports_allowed(const std::vector<WavePort> &ports,
       ": modal or Floquet ports (any port not built by build_lumped_port) "
       "get the 1.0.0 port terms, and their S-parameters are not validated "
       "(WR-90 gives |S11| = 2.41 at 8 GHz). Use calculate_sparams_eigenmode "
-      "for wave ports, or set MaxwellParams.allow_unvalidated_ports = true "
-      "to run the unvalidated path anyway.");
+      "for wave ports and calculate_sparams_floquet for unit cells, or set "
+      "MaxwellParams.allow_unvalidated_ports = true to run the unvalidated "
+      "path anyway.");
 }
 
 void check_port_kinds(const std::vector<WavePort> &ports) {
@@ -686,19 +688,36 @@ periodic_slave_map(const PeriodicBC &pbc, const BC &bc) {
 }
 } // namespace
 
-void eliminate_periodic(SpMatC &A, VecC &b, const PeriodicBC &pbc,
-                        const BC &bc) {
-  if (pbc.pairs.empty())
-    return;
-  // x = P y with P(i, i) = 1 for every edge that is not a slave and
-  // P(s, m) = c for a slave s of master m. The test functions obey the
-  // conjugate relation (for the bilinear FEM form the boundary terms on the
-  // two faces cancel only then), so the reduced system is
-  //   (P^H A P) y = P^H b,
-  // i.e. row m += conj(c) row s, column m += c column s. Slave rows and
-  // columns of P^H A P are zero; they get a unit diagonal and zero RHS.
-  const int n = static_cast<int>(A.rows());
-  const auto slaves = periodic_slave_map(pbc, bc);
+namespace {
+using SlaveMap = std::unordered_map<int, std::pair<int, std::complex<double>>>;
+
+// Slave map of a cell that is periodic in several directions. An edge on a
+// corner line belongs to two faces and is reached through either; its master
+// may itself be a slave of the other pair, so chains are followed to an edge
+// that is free.
+SlaveMap periodic_slave_map(const std::vector<PeriodicBC> &pbcs, const BC &bc) {
+  SlaveMap merged;
+  for (const PeriodicBC &pbc : pbcs)
+    for (const auto &kv : periodic_slave_map(pbc, bc))
+      merged.insert(kv);
+  for (auto &kv : merged) {
+    auto &[master, c] = kv.second;
+    for (size_t hops = 0;; ++hops) {
+      const auto next = merged.find(master);
+      if (next == merged.end())
+        break;
+      if (hops > pbcs.size())
+        throw std::invalid_argument("periodic BC: the pairs form a loop");
+      c *= next->second.second;
+      master = next->second.first;
+    }
+  }
+  return merged;
+}
+
+// P of x = P y (see eliminate_periodic) and the unit diagonal D that fills
+// the empty rows of the slaves.
+void periodic_projection(int n, const SlaveMap &slaves, SpMatC &P, SpMatC &D) {
   using T = Eigen::Triplet<std::complex<double>>;
   std::vector<T> p_trips, d_trips;
   p_trips.reserve(n);
@@ -712,9 +731,25 @@ void eliminate_periodic(SpMatC &A, VecC &b, const PeriodicBC &pbc,
       d_trips.emplace_back(i, i, 1.0);
     }
   }
-  SpMatC P(n, n), D(n, n);
   P.setFromTriplets(p_trips.begin(), p_trips.end());
   D.setFromTriplets(d_trips.begin(), d_trips.end());
+}
+} // namespace
+
+void eliminate_periodic(SpMatC &A, VecC &b, const PeriodicBC &pbc,
+                        const BC &bc) {
+  if (pbc.pairs.empty())
+    return;
+  // x = P y with P(i, i) = 1 for every edge that is not a slave and
+  // P(s, m) = c for a slave s of master m. The test functions obey the
+  // conjugate relation (for the bilinear FEM form the boundary terms on the
+  // two faces cancel only then), so the reduced system is
+  //   (P^H A P) y = P^H b,
+  // i.e. row m += conj(c) row s, column m += c column s. Slave rows and
+  // columns of P^H A P are zero; they get a unit diagonal and zero RHS.
+  const int n = static_cast<int>(A.rows());
+  SpMatC P(n, n), D(n, n);
+  periodic_projection(n, periodic_slave_map(pbc, bc), P, D);
   const SpMatC PH = P.adjoint();
   SpMatC reduced = PH * A * P;
   reduced += D;
@@ -808,9 +843,12 @@ Eigen::Vector3cd port_face_integral(const Mesh &mesh, int surface_tag,
 }
 } // namespace
 
-SParamSolution calculate_sparams_eigenmode_with_fields(
-    const Mesh &mesh, const MaxwellParams &p, const BC &bc,
-    const std::vector<WavePort> &ports, const SolveOptions &opts) {
+namespace {
+SParamSolution solve_mode_ports(const Mesh &mesh, const MaxwellParams &p,
+                                const BC &bc,
+                                const std::vector<PeriodicBC> &pbcs,
+                                const std::vector<WavePort> &ports,
+                                const SolveOptions &opts) {
   const int num_ports = static_cast<int>(ports.size());
   const int m = static_cast<int>(mesh.edges.size());
   // NaN until filled: an early return (evanescent port) or a failed solve
@@ -832,7 +870,9 @@ SParamSolution calculate_sparams_eigenmode_with_fields(
   // lossy media; principal sqrt gives Re>0, Im<0, i.e. a decaying
   // outgoing wave under the e^{+jωt} convention).
   const double k0 = p.omega / c0;
-  std::vector<std::complex<double>> betas(num_ports);
+  // Coefficient of the port term: n x curl E = j y E_t for the outgoing
+  // mode, with y = beta for TE (and TEM) and k^2 / beta for TM.
+  std::vector<std::complex<double>> admittances(num_ports);
   for (int i = 0; i < num_ports; ++i) {
     const double kc = ports[i].mode.kc;
     std::complex<double> eps_mu(1.0, 0.0);
@@ -876,7 +916,10 @@ SParamSolution calculate_sparams_eigenmode_with_fields(
                 << i << " — mode is evanescent; S is NaN." << std::endl;
       return out;
     }
-    betas[i] = std::sqrt(beta_sq);
+    const std::complex<double> beta = std::sqrt(beta_sq);
+    admittances[i] = ports[i].mode.pol == ModePolarization::TM
+                         ? eps_mu * k0 * k0 / beta
+                         : beta;
   }
 
   // Assembled port surface mass matrices M_s (global edge indexing).
@@ -920,22 +963,36 @@ SParamSolution calculate_sparams_eigenmode_with_fields(
   }
 
   // One system for every excitation: the base Maxwell matrix plus
-  // j beta_i M_s on each port face (port_abc_scale is 1.0 for the
+  // j y_i M_s on each port face (port_abc_scale is 1.0 for the
   // assembled operator, kept as a diagnostic knob). Port i only changes
-  // the RHS, 2 j beta_i M_s e_i. The system is solved on the free
+  // the RHS, 2 j y_i M_s e_i. The system is solved on the free
   // (non-PEC) edges.
   MaxwellAssembly asmbl = assemble_maxwell(mesh, p, bc, {}, -1);
   for (int i = 0; i < num_ports; ++i)
-    asmbl.A +=
-        (std::complex<double>(0.0, p.port_abc_scale) * betas[i]) * port_mass[i];
+    asmbl.A += (std::complex<double>(0.0, p.port_abc_scale) * admittances[i]) *
+               port_mass[i];
+  // A cell with periodic faces is solved for y in x = P y (see
+  // eliminate_periodic).
+  SpMatC P(m, m);
+  if (!pbcs.empty()) {
+    SpMatC D(m, m);
+    periodic_projection(m, periodic_slave_map(pbcs, bc), P, D);
+    asmbl.A = SpMatC(P.adjoint()) * asmbl.A * P;
+    asmbl.A += D;
+    asmbl.A.prune(std::complex<double>(0.0), 0.0);
+  }
   asmbl.A.makeCompressed();
   const FreeDofs dofs(m, bc);
   std::vector<VecC> rhs;
   rhs.reserve(num_ports);
-  for (int i = 0; i < num_ports; ++i)
-    rhs.push_back(dofs.restrict_vector(
-        2.0 * (std::complex<double>(0.0, p.port_abc_scale) * betas[i]) *
-        (port_mass[i] * port_vecs[i])));
+  for (int i = 0; i < num_ports; ++i) {
+    VecC b = 2.0 *
+             (std::complex<double>(0.0, p.port_abc_scale) * admittances[i]) *
+             (port_mass[i] * port_vecs[i]);
+    if (!pbcs.empty())
+      b = P.adjoint() * b;
+    rhs.push_back(dofs.restrict_vector(b));
+  }
   std::vector<SolveResult> sols =
       solve_linear_multi(dofs.restrict_matrix(asmbl.A), rhs, opts);
 
@@ -945,6 +1002,8 @@ SParamSolution calculate_sparams_eigenmode_with_fields(
                                       std::to_string(active_port) + ")"))
       continue; // column stays NaN, no field
     VecC x = dofs.expand(sols[active_port].x);
+    if (!pbcs.empty())
+      x = P * x;
 
     // Modal amplitudes from M_s-weighted overlaps: with the e^H M_s e = 1
     // normalization, V_j = e_j^H M_s x is the amplitude of mode j and the
@@ -956,6 +1015,29 @@ SParamSolution calculate_sparams_eigenmode_with_fields(
     out.x[active_port] = std::move(x);
   }
   return out;
+}
+
+} // namespace
+
+SParamSolution calculate_sparams_eigenmode_with_fields(
+    const Mesh &mesh, const MaxwellParams &p, const BC &bc,
+    const std::vector<WavePort> &ports, const SolveOptions &opts) {
+  return solve_mode_ports(mesh, p, bc, {}, ports, opts);
+}
+
+SParamSolution calculate_sparams_floquet_with_fields(
+    const Mesh &mesh, const MaxwellParams &p, const BC &bc,
+    const std::vector<PeriodicBC> &pbcs, const std::vector<WavePort> &ports,
+    const SolveOptions &opts) {
+  return solve_mode_ports(mesh, p, bc, pbcs, ports, opts);
+}
+
+Eigen::MatrixXcd calculate_sparams_floquet(const Mesh &mesh,
+                                           const MaxwellParams &p, const BC &bc,
+                                           const std::vector<PeriodicBC> &pbcs,
+                                           const std::vector<WavePort> &ports,
+                                           const SolveOptions &opts) {
+  return solve_mode_ports(mesh, p, bc, pbcs, ports, opts).S;
 }
 
 Eigen::MatrixXcd calculate_sparams_eigenmode(const Mesh &mesh,

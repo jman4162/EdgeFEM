@@ -1,6 +1,6 @@
 # Tutorial: Periodic Unit Cell Analysis
 
-> **Experimental, not validated.** EdgeFEM has no validated Floquet port yet: `UnitCellDesign` uses the 1.0.0 modal port terms (on a bare grounded slab |R| = 1 but arg(R) is 30–106 deg off), applies the periodic BC on the x faces only, and does not mesh patches, slots or vias (`add_patch` and friends raise). Its results need `experimental=True`. The Floquet phase convention is exp(-j k_t·L) (time convention exp(+jωt)). See [validation](../validation.md).
+> **Status.** `UnitCellDesign` solves layered substrates under a Floquet port, checked against the exact slab for TE and TM up to 60 deg. It does not mesh patches, slots or vias: `add_patch` and friends raise, so the steps below that add a patch do not run yet. Results from 1.1.1 and earlier used an unvalidated port. The Floquet phase convention is exp(-j k_t·L) (time convention exp(+jωt)). See [validation](../validation.md).
 
 This tutorial covers analyzing periodic structures (metasurfaces, frequency selective surfaces, phased array unit cells) with EdgeFEM. You'll learn to:
 
@@ -27,11 +27,9 @@ EdgeFEM applies phase-shifted (Bloch) periodic boundary conditions to approximat
 - Phase shift: $\phi = k_0 d \sin\theta$ for incidence angle θ
 - Normal incidence: θ = 0, no phase shift between cells
 
-**Current limitations** (see README "Current Limitations"): the Bloch phase
-is applied along the x lattice axis only (y walls are natural boundaries),
-the port is the cell's dominant waveguide mode rather than a Floquet
-harmonic, and the periodic constraint elimination is dense — keep meshes
-small and prefer normal incidence.
+**Current limitations** (see README "Current Limitations"): the ports absorb
+the specular Floquet mode only, so keep the period below the grating-lobe
+limit, and patches, slots and vias are not meshed.
 
 ## Step 1: Create Unit Cell
 

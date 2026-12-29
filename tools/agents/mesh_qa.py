@@ -12,7 +12,7 @@ import json
 import sys
 from pathlib import Path
 
-DEGENERATE_VOLUME = 1e-15
+DEGENERATE_SHAPE = 1e-9  # |V| / L_max^3, as validate_mesh
 ASPECT_WARN = 20.0
 
 
@@ -60,11 +60,15 @@ def tet_signed_volume(p0, p1, p2, p3):
     return det / 6.0
 
 
+def tet_edge_lengths(points):
+    return [
+        sum((points[i][k] - points[j][k]) ** 2 for k in range(3)) ** 0.5
+        for i, j in itertools.combinations(range(4), 2)
+    ]
+
+
 def tet_edge_aspect(points):
-    lengths = []
-    for i, j in itertools.combinations(range(4), 2):
-        d = sum((points[i][k] - points[j][k]) ** 2 for k in range(3)) ** 0.5
-        lengths.append(d)
+    lengths = tet_edge_lengths(points)
     lo = min(lengths)
     return float("inf") if lo == 0.0 else max(lengths) / lo
 
@@ -88,7 +92,7 @@ def qa_mesh(path):
         vol = tet_signed_volume(*pts)
         volumes.append(vol)
         aspects.append(tet_edge_aspect(pts))
-        if abs(vol) < DEGENERATE_VOLUME:
+        if abs(vol) <= DEGENERATE_SHAPE * max(tet_edge_lengths(pts)) ** 3:
             degenerate += 1
         elif vol < 0:
             inverted += 1

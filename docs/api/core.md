@@ -253,17 +253,38 @@ S = em.calculate_sparams_periodic(
 ) -> np.ndarray
 ```
 
-Compute S-parameters for periodic structures with Floquet boundary conditions.
+Compute S-parameters for periodic structures with the 1.0.0 port terms. Use
+`calculate_sparams_floquet` instead.
 
 !!! warning "Not validated"
-    Floquet ports from `build_wave_port` are `PortKind.Modal` and use the
-    1.0.0 port terms. On a bare grounded slab (eps_r 3.5, 1 mm, port plane
-    14.99 mm above it) arg(R) is -170.59, -174.06, -175.97 deg at 8, 10,
-    12 GHz against the analytic -127.67, +155.07, +77.58 deg
-    (`python/tests/test_unit_cell_design.py`, marked `known_issue`). The
-    call raises `ValueError` unless `params.allow_unvalidated_ports = True`,
-    and then emits a `RuntimeWarning`. `UnitCellDesign` sets the flag when
-    built with `experimental=True`.
+    Floquet ports are `PortKind.Modal` and get the 1.0.0 port terms here. On a
+    bare grounded slab (eps_r 3.5, 1 mm, port plane 14.99 mm above it) arg(R)
+    is 30 to 106 deg off between 8 and 12 GHz. The call raises `ValueError`
+    unless `params.allow_unvalidated_ports = True`, and then emits a
+    `RuntimeWarning`.
+
+---
+
+### calculate_sparams_floquet
+
+```python
+S = em.calculate_sparams_floquet(
+    mesh: Mesh,
+    params: MaxwellParams,
+    bc: BC,
+    pbcs: List[PeriodicBC],
+    ports: List[WavePort],
+    opts: SolveOptions = SolveOptions()
+) -> np.ndarray
+```
+
+S-parameters of a periodic cell between ports from `build_floquet_port`, as
+ratios of the tangential electric field of the specular mode at the port
+planes. `pbcs` has one entry per periodic direction, each with the phase of the
+ports' transverse wave vector (`set_floquet_phase`). A direction left out ends
+in PMC walls, or in PEC walls if they are in `bc`. Errors on an exact slab are
+at most 0.008 in S for TE and TM up to 60 deg on a 1 mm mesh
+(`python/tests/test_cell_ports.py`).
 
 ---
 
@@ -311,6 +332,40 @@ port = em.build_wave_port(
 Build a wave port from surface mesh and mode definition. The port's `kind`
 is `PortKind.Modal`; see `calculate_sparams` for what that means for the
 S-parameters.
+
+---
+
+### build_tem_port
+
+```python
+port = em.build_tem_port(mesh: Mesh, surface_tag: int, polarization) -> WavePort
+```
+
+Uniform field along `polarization` over a port face z = const, for a box with
+PEC walls normal to the field and PMC walls parallel to it. The box is one cell
+of an infinite array at normal incidence when the cell is mirror-symmetric in
+both directions. Use it with `calculate_sparams_eigenmode`.
+
+---
+
+### build_floquet_port
+
+```python
+port = em.build_floquet_port(
+    mesh: Mesh,
+    surface_tag: int,
+    k0: float,
+    theta: float,
+    phi: float,
+    pol: ModePolarization
+) -> WavePort
+```
+
+The specular (0, 0) Floquet mode on a port face z = const, with angles in
+radians. The weights depend on `k0`, so build the port again at every
+frequency. Higher Floquet modes are not absorbed: keep the port far enough from
+the structure for them to decay, and the period below the grating-lobe limit.
+Use it with `calculate_sparams_floquet`.
 
 ---
 

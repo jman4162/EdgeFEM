@@ -47,7 +47,6 @@ class TestUnitCellPassivity:
         cell = UnitCellDesign(
             period_x=10e-3, period_y=10e-3,
             substrate_height=0.5e-3, substrate_eps_r=2.2,
-            experimental=True,
         )
         cell.generate_mesh(density=8)
         R, T = cell.reflection_transmission(10e9)
@@ -164,7 +163,6 @@ class TestSolverRobustness:
         cell = UnitCellDesign(
             period_x=10e-3, period_y=10e-3,
             substrate_height=1.6e-3, substrate_eps_r=4.4,
-            experimental=True,
         )
         cell.generate_mesh(density=6)
         R, T = cell.reflection_transmission(10e9)

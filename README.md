@@ -9,7 +9,7 @@
 [![C++20](https://img.shields.io/badge/C%2B%2B-20-blue.svg)](https://isocpp.org/)
 [![Python 3.9+](https://img.shields.io/badge/Python-3.9%2B-blue.svg)](https://www.python.org/)
 
-EdgeFEM is an open-source full-wave frequency-domain FEM solver for RF and microwave structures: hollow waveguides and probe-fed patch antennas, with experimental support for periodic unit cells. It computes S-parameters, electromagnetic fields, and radiation patterns using lowest-order Nédélec (edge) tetrahedral elements. Validated so far: WR-90 and WR-42 wave-port S-parameters (7–12 and 20–26 GHz) against analytic TE10 results, and a 2.45 GHz probe-fed patch against openEMS (see [Validation](docs/validation.md)). Unit-cell reflection is not validated (no Floquet port yet).
+EdgeFEM is an open-source full-wave frequency-domain FEM solver for RF and microwave structures: hollow waveguides, probe-fed patch antennas and periodic unit cells. It computes S-parameters, electromagnetic fields, and radiation patterns using lowest-order Nédélec (edge) tetrahedral elements. Validated so far: WR-90 and WR-42 wave-port S-parameters (7–12 and 20–26 GHz) against analytic TE10 results, a 2.45 GHz probe-fed patch against openEMS, and unit cells of layered dielectric against exact slabs for TE and TM up to 60° (see [Validation](docs/validation.md)). Unit cells with metal are checked on one thin strip grid only.
 
 ## Features
 
@@ -17,7 +17,7 @@ EdgeFEM is an open-source full-wave frequency-domain FEM solver for RF and micro
 |---------|-------------|
 | **S-parameters** | Wave ports with 2D discrete port modes and assembled surface-mass ABC; lumped ports for antenna feeds |
 | **Radiation Patterns** | 3D far-field via Stratton-Chu integration over a Huygens surface |
-| **Periodic Structures** | Phase-shifted (Bloch) periodic BCs along one lattice axis; unit-cell S-parameters experimental (see Limitations) |
+| **Periodic Structures** | Bloch-periodic BCs along one or two lattice axes; TE and TM Floquet ports for the specular mode, checked against exact slabs to 60 deg |
 | **Open Boundaries** | First-order ABC; an experimental isotropic graded absorbing layer (see Limitations) |
 | **Dispersive Materials** | Debye, Lorentz, Drude, and DrudeLorentz models |
 | **Python SDK** | Full scriptable API with NumPy integration |
@@ -106,24 +106,26 @@ the analytical models (with a warning) before that. The FEM model has
 probe feeds only. A full sweep example is in
 `examples/run_patch_fullwave.py`.
 
-### Unit Cell / Metasurface (experimental)
+### Unit Cell / Metasurface
 
-`UnitCellDesign` has no validated Floquet port yet. Its port uses the 1.0.0
-modal terms: on a bare grounded slab |R| = 1 but arg(R) is 30–106 deg off
-the analytic value. The periodic BC is applied on the x faces only, and
-patches, slots and vias are not meshed (`add_patch` and friends raise).
-`reflection_transmission()` and the methods built on it raise
-`NotImplementedError` unless you opt in:
+`UnitCellDesign` solves a layered substrate, on a ground plane or with air on
+both sides, under a TE or TM plane wave at any angle below grazing:
 
 ```python
 from edgefem.designs import UnitCellDesign
 
 cell = UnitCellDesign(period_x=5e-3, period_y=5e-3,
-                      substrate_height=0.5e-3, substrate_eps_r=3.5,
-                      experimental=True)
+                      substrate_height=0.5e-3, substrate_eps_r=3.5)
 cell.generate_mesh(density=20)
-R, T = cell.reflection_transmission(10e9)  # not validated
+R, T = cell.reflection_transmission(10e9, theta=30, phi=0, pol="TM")
 ```
+
+The ports absorb the specular Floquet mode only. Patches, slots and vias are
+not meshed (`add_patch` and friends raise). For a cell with metal in it, mesh
+it in Gmsh and call the same ports directly: `build_floquet_port` with
+`calculate_sparams_floquet`, or `build_tem_port` with
+`calculate_sparams_eigenmode` at normal incidence. Known answers for both are
+in [the validation report](docs/validation.md).
 
 ## Documentation
 
@@ -153,7 +155,7 @@ unless noted):
 | [01_waveguide_sparams.py](examples/01_waveguide_sparams.py) | WR-90 S-parameters at a single frequency |
 | [02_frequency_sweep.py](examples/02_frequency_sweep.py) | Waveguide sweep with Touchstone export |
 | [run_patch_fullwave.py](examples/run_patch_fullwave.py) | Full-wave probe-fed patch S11 sweep |
-| [unit_cell_demo.py](examples/unit_cell_demo.py) | Periodic unit cell reflection (single-axis Bloch BC) |
+| [unit_cell_demo.py](examples/unit_cell_demo.py) | Reflection of a grounded slab under a Floquet port |
 | [validation_fresnel.py](examples/validation_fresnel.py) | Analytical Fresnel/Fabry-Pérot reference curves |
 | [03_unit_cell_floquet.py](examples/03_unit_cell_floquet.py) | Floquet phase concepts (prints tables, no solve) |
 
@@ -296,14 +298,15 @@ If you use EdgeFEM in your research, please cite:
 
 ## Current Limitations
 
-EdgeFEM targets small-to-medium waveguide and patch antenna problems; unit cells are experimental. Know these limits before relying on results:
+EdgeFEM targets small-to-medium waveguide, patch antenna and unit-cell problems. Know these limits before relying on results:
 
 | Feature | Status | Notes |
 |---------|--------|-------|
 | True tensor (coordinate-stretched) PML | Planned | Current absorber (experimental) is an isotropic graded layer, eps = mu = 1 - j sigma/omega: matched only at normal plane-wave incidence. Terminating WR-90 at 10 GHz it gives \|S11\| about 0.07-0.10 (`test_pml_waveguide`) |
 | Wave port formulation | First-order single-mode ABC | Assembled surface-mass operator with 2D discrete port modes (no tuned constants); mesh-convergent S-parameters; higher-order port modes not mode-matched; accuracy degrades near cutoff |
-| Modal ports through `calculate_sparams`, `frequency_sweep`, `calculate_sparams_periodic` | Not validated | 1.0.0 port terms (\|S11\| = 2.41 on WR-90 at 8 GHz). These calls raise `ValueError` on a modal port unless `MaxwellParams.allow_unvalidated_ports = True`. Use `calculate_sparams_eigenmode` for wave ports |
-| Floquet ports / harmonic expansion | Planned | No validated unit-cell port: `UnitCellDesign` results need `experimental=True`. Periodic BC applies a Bloch phase along one lattice axis (sparse elimination, checked by `test_periodic_constraint`) |
+| Modal ports through `calculate_sparams`, `frequency_sweep`, `calculate_sparams_periodic` | Not validated | 1.0.0 port terms (\|S11\| = 2.41 on WR-90 at 8 GHz). These calls raise `ValueError` on a modal port unless `MaxwellParams.allow_unvalidated_ports = True`. Use `calculate_sparams_eigenmode` for wave ports and `calculate_sparams_floquet` for unit cells |
+| Higher Floquet harmonics at ports | Planned | `build_floquet_port` absorbs the specular (0, 0) mode only: keep the period below the grating-lobe limit and the port far enough away for evanescent modes to decay |
+| Metal in `UnitCellDesign` | Not implemented | `add_patch`, `add_slot` and `add_via` raise; mesh the cell in Gmsh and use the port functions |
 | Embedded element patterns | Not implemented | `compute_embedded_patterns` raises; use `calculate_sparams_with_fields` + `extract_huygens_surface` + `stratton_chu_3d` |
 | Inhomogeneous / TEM ports (coax, microstrip) | Not supported | 2D port eigensolver is scalar (hollow homogeneous guides only) |
 | Higher-order elements (Tet10) | Planned | Lowest-order Whitney elements; use finer mesh |
@@ -331,8 +334,8 @@ For large problems (>1M DOF), adaptive refinement, or reference-plane modal port
 - pip-installable Python package, GitHub Actions CI
 
 ### Next
-- Validated Floquet port for unit cells (TE and TM, oblique incidence),
-  checked against Fresnel results; dual-axis periodicity
+- Patches, slots and vias in `UnitCellDesign`; higher Floquet harmonics at
+  the ports
 - Eigenmode-port frequency sweep with K/M separation
 - True tensor (coordinate-stretched) PML
 - Higher-order waveguide modes (TE20, TE01, TM)

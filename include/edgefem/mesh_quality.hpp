@@ -30,6 +30,7 @@ double tet_volume(const Mesh &mesh, const Element &tet);
 double tet_aspect_ratio(const Mesh &mesh, const Element &tet);
 
 /// Validate mesh quality, checking for degenerate and inverted elements.
+/// A tet is degenerate when |V| <= 1e-9 L_max^3, whatever its size.
 MeshQualityReport validate_mesh(const Mesh &mesh);
 
 } // namespace edgefem

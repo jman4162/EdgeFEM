@@ -12,11 +12,48 @@
   now the calls returned them with only a warning. Set the new
   `MaxwellParams.allow_unvalidated_ports = True` to run them anyway (then
   with a `RuntimeWarning`). `calculate_sparams_eigenmode` is unaffected and
-  remains the validated wave-port path. `UnitCellDesign(experimental=True)`
-  and `RectWaveguideDesign.sparams_at_freq(use_eigenmode=False)` set the
-  flag, since both are explicit opt-ins. `test_port_kind_checks` covers the
+  remains the validated wave-port path; unit cells use the new
+  `calculate_sparams_floquet` below.
+  `RectWaveguideDesign.sparams_at_freq(use_eigenmode=False)` sets the flag,
+  since it is an explicit opt-in. `test_port_kind_checks` covers the
   default refusal; the tests of the 1.0.0 terms set the flag, so the
   known-issue tests still fail on their passivity checks.
+
+### Added
+
+- `build_tem_port(mesh, surface_tag, polarization)`: the uniform-field port of
+  a box with PEC walls normal to the field and PMC walls parallel to it. Use
+  it with `calculate_sparams_eigenmode` for normal incidence on a
+  mirror-symmetric cell. The slab test had this port as a local function.
+- `build_floquet_port(mesh, surface_tag, k0, theta, phi, pol)` and
+  `calculate_sparams_floquet` (C++ also has `..._with_fields`): the specular
+  TE or TM Floquet mode at any angle below grazing, on a cell periodic in one
+  or two directions. Errors on an exact slab are at most 0.008 in S up to
+  60 deg on a 1 mm mesh.
+- Known-answer tests for both ports: lossy, magnetic and negative materials
+  with a convergence check, oblique slabs, and a thin metal strip grid.
+
+### Changed
+
+- `UnitCellDesign.reflection_transmission()` uses the Floquet port, with
+  periodic x and y faces. The phase of a grounded slab, 30 to 106 deg off
+  before, is within 2 deg. Results no longer need `experimental=True`; the
+  argument is accepted and has no effect. Incidence out of the xz plane, which
+  raised `ValueError`, works. `T` and `R` are ratios of the tangential
+  electric field. The solve is direct; the iterative one took over a minute
+  on 8,000 tets, the direct one 0.7 s.
+- `UnitCellDesign.surface_impedance()` and `effective_parameters()` raise
+  `ValueError` for `theta != 0`: their formulas hold at normal incidence.
+
+### Fixed
+
+- `UnitCellDesign` with air below the substrate (the FSS configuration) used
+  the bottom port face as the lower face of the substrate. The system had
+  empty columns and no solution; transmission now works. A ground plane was
+  also left out of the mesh when `air_height_below` was set.
+- `validate_mesh` counted every tetrahedron below 1e-15 m^3 (10 um on a side)
+  as degenerate, so meshes refined around metal edges loaded with a warning.
+  The test is now relative to the element's size.
 
 ### Examples
 
@@ -25,6 +62,12 @@
   ports. `examples/run_waveguide_demo.sh` ran a binary name from before the
   rename (`vectorem_waveguide_demo`) and now runs `edgefem_waveguide_demo`
   from the repository root.
+- `examples/unit_cell.geo` asks Gmsh for the same mesh on opposite faces.
+  Without it `build_periodic_pairs` found no partner for some edges.
+- `examples/unit_cell_workflow.md`: steps 3 to 6 use `build_floquet_port` and
+  `calculate_sparams_floquet`, and the snippets run on that cell. They
+  combined two periodic directions into one phase and called functions that
+  now refuse Floquet ports.
 
 ### Documentation
 
@@ -43,9 +86,8 @@
     the lowest return loss instead of an ad hoc |R - 50| + |X| score, and
     a note gives the runtime (45 min, 14 GB with UMFPACK on an M3 Max).
   - 03 (unit cell): rewritten around the bare grounded slab, the only cell
-    `UnitCellDesign` meshes, with the reflection phase compared against the
-    closed-form answer, so the notebook shows the size of the Floquet-port
-    error. It called `add_patch`, which raises.
+    `UnitCellDesign` meshes, and compared with the closed form at normal
+    incidence and up to 60 deg. It called `add_patch`, which raises.
   - 04 (phased array): the sections that reported a plane-wave surface
     impedance of an unmeshed patch cell as "active impedance" are removed;
     the grating-lobe and array-factor sections remain.
