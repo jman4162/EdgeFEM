@@ -34,8 +34,11 @@ def occ():
     gmsh.finalize()
 
 
-def slab_mesh(occ, path, h):
-    """Air, slab (region 101), air; ports 1 and 2, x faces 5 and 6, y faces 7 and 8."""
+def slab_mesh(occ, path, h, structured=False):
+    """Air, slab (region 101), air; ports 1 and 2, x faces 5 and 6, y faces 7 and 8.
+
+    A structured mesh splits a regular grid of spacing h, so halving h halves every element.
+    """
     zs = [0, Z1, Z1 + D, LZ]
     boxes = [occ.addBox(0, 0, a, W, W, b - a) for a, b in zip(zs, zs[1:])]
     occ.fragment([(3, boxes[0])], [(3, b) for b in boxes[1:]])
@@ -59,6 +62,13 @@ def slab_mesh(occ, path, h):
         model.mesh.setPeriodic(2, faces[high], faces[low], shift)
     gmsh.option.setNumber("Mesh.MeshSizeMin", h)
     gmsh.option.setNumber("Mesh.MeshSizeMax", h)
+    if structured:
+        for _, line in model.getEntities(1):
+            model.mesh.setTransfiniteCurve(line, round(occ.getMass(1, line) / h) + 1)
+        for _, face in model.getEntities(2):
+            model.mesh.setTransfiniteSurface(face)
+        for _, volume in model.getEntities(3):
+            model.mesh.setTransfiniteVolume(volume)
     return _write(path)
 
 
@@ -113,20 +123,33 @@ MATERIALS = [
 ]
 
 
-def test_tem_slab_any_material_and_second_order_convergence(occ, tmp_path):
-    """Lossy, magnetic and negative slabs. Measured max |dS|: 0.0084 at 1 mm, 0.0022 at 0.5 mm."""
-    error = {}
-    for h in (1e-3, 0.5e-3):
-        mesh = slab_mesh(occ, tmp_path / "slab.msh", h)
-        bc = pec(mesh, 5, 6)
-        for eps, mu in MATERIALS:
-            S = tem_solve(mesh, bc, params(eps, mu))
-            s11, s21 = slab(eps, mu)
-            error[h, eps, mu] = max(abs(S[0, 0] - s11), abs(S[1, 0] - s21))
-        gmsh.clear()
+def tem_errors(mesh):
+    """Larger of |dS11| and |dS21| for each of MATERIALS."""
+    bc = pec(mesh, 5, 6)
+    errors = []
     for eps, mu in MATERIALS:
-        assert error[1e-3, eps, mu] < 0.01
-        assert error[0.5e-3, eps, mu] < error[1e-3, eps, mu] / 3
+        S = tem_solve(mesh, bc, params(eps, mu))
+        s11, s21 = slab(eps, mu)
+        errors.append(max(abs(S[0, 0] - s11), abs(S[1, 0] - s21)))
+    return np.array(errors)
+
+
+def test_tem_slab_any_material(occ, tmp_path):
+    """Lossy, magnetic and negative slabs at 1 mm. Measured max |dS| 0.0084."""
+    assert max(tem_errors(slab_mesh(occ, tmp_path / "slab.msh", 1e-3))) < 0.01
+
+
+def test_tem_slab_converges_at_second_order(occ, tmp_path):
+    """Measured 3.8 to 4.5 times smaller from 1 to 0.5 mm.
+
+    On structured meshes: the errors of unstructured ones scatter by up to 34% about the trend
+    (docs/validation.md), and Gmsh makes different ones on Linux and macOS. The ratio of two of
+    them was 3.5 to 3.9 on macOS, and 2.5 for one material on Linux.
+    """
+    coarse = tem_errors(slab_mesh(occ, tmp_path / "coarse.msh", 1e-3, structured=True))
+    gmsh.clear()
+    fine = tem_errors(slab_mesh(occ, tmp_path / "fine.msh", 0.5e-3, structured=True))
+    assert min(coarse / fine) > 3
 
 
 @pytest.mark.parametrize("pol", ["TE", "TM"])
@@ -138,22 +161,27 @@ def test_floquet_slab_at_oblique_incidence(occ, tmp_path, pol):
         em.build_periodic_pairs(mesh, 7, 8, np.array([0, W, 0])),
     ]
     eps = 4 - 0.1j
+
+    def solve(theta, phi):
+        for pair in pairs:
+            em.set_floquet_phase(
+                pair, K0 * np.sin(theta) * np.array([np.cos(phi), np.sin(phi)]))
+        ports = [
+            em.build_floquet_port(
+                mesh, t, K0, theta, phi, getattr(em.ModePolarization, pol))
+            for t in (1, 2)
+        ]
+        return np.array(em.calculate_sparams_floquet(
+            mesh, params(eps), em.BC(), pairs, ports, direct()))
+
     for phi in (0.0, np.radians(35)):
         for theta in np.radians([0, 30, 45, 60]):
-            for pair in pairs:
-                em.set_floquet_phase(
-                    pair, K0 * np.sin(theta) * np.array([np.cos(phi), np.sin(phi)]))
-            ports = [
-                em.build_floquet_port(
-                    mesh, t, K0, theta, phi, getattr(em.ModePolarization, pol))
-                for t in (1, 2)
-            ]
-            S = np.array(em.calculate_sparams_floquet(
-                mesh, params(eps), em.BC(), pairs, ports, direct()))
+            S = solve(theta, phi)
             s11, s21 = slab(eps, 1, theta, pol)
             assert abs(S[0, 0] - s11) < 0.02
             assert abs(S[1, 0] - s21) < 0.02
-            assert abs(S[0, 1] - S[1, 0]) < 2e-3
+            # Reciprocity swaps the ports and reverses k_t. It holds on any mesh.
+            np.testing.assert_allclose(solve(theta, phi + np.pi), S.T, atol=1e-9)
 
 
 def test_floquet_port_at_normal_incidence_is_the_tem_port(occ, tmp_path):

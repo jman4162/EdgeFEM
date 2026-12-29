@@ -148,7 +148,8 @@ the x faces; the names are now correct.)
 `python/tests/test_cell_ports.py`. The slab is 3 mm thick in a 4 x 4 x 15 mm
 box. Errors are the larger of |S11 - ref| and |S21 - ref| at the port planes.
 
-TEM port, normal incidence, by element size:
+TEM port, normal incidence, by element size, on unstructured meshes made on
+macOS (Gmsh places the nodes differently on other platforms):
 
 | eps_r | mu_r | 2 mm | 1 mm | 0.5 mm |
 |-------|------|------|------|--------|
@@ -160,7 +161,15 @@ TEM port, normal incidence, by element size:
 | -2 - 0.1j | 1 | 0.0183 | 0.0051 | 0.0015 |
 | -2 - 0.1j | -1.5 - 0.1j | 0.0112 | 0.0031 | 0.0008 |
 
-Pass criteria: 0.01 at 1 mm, and at least 3 times smaller at 0.5 mm.
+Pass criterion: 0.01 at 1 mm.
+
+Convergence is tested on structured meshes, where halving the spacing halves
+every element. From 1 to 0.5 mm the error falls 3.8 to 4.5 times, depending on
+the material (pass criterion: 3 times), and for eps_r = 4 it follows the square
+of the spacing down to 0.25 mm. Two unstructured meshes do not measure this:
+over 23 sizes from 0.45 to 2 mm the fitted order is 1.8 to 2.1, but single
+meshes are 7 to 34% off the fit (standard deviation, by material), and on the
+Linux runner one material improved only 2.5 times.
 
 Floquet port, eps_r = 4 - 0.1j, 1 mm elements, periodic in x and y, incidence
 planes at 0 and 35 deg from the x axis (the larger of the two is shown):
@@ -170,7 +179,8 @@ planes at 0 and 35 deg from the x axis (the larger of the two is shown):
 | TE | 0.0052 | 0.0052 | 0.0046 | 0.0040 |
 | TM | 0.0054 | 0.0069 | 0.0076 | 0.0060 |
 
-Pass criterion: 0.02.
+Pass criterion: 0.02. Reciprocity, S(k_t) = S(-k_t) transposed, holds to
+1e-9.
 
 A zero-thickness strip 2 mm wide in a 4 mm period, against Marcuvitz's grid
 reactance (Waveguide Handbook, sec. 5.18 and 5.19). The field is singular at
