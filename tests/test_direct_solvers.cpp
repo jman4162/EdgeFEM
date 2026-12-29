@@ -91,6 +91,7 @@ Case waveguide() {
     populate_te10_field(surf, dims, mode);
     c.ports.push_back(build_wave_port(c.mesh, surf, mode));
   }
+  c.p.allow_unvalidated_ports = true; // 1.0.0 modal terms under test
   c.freqs = {f};
   return c;
 }

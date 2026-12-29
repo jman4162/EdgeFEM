@@ -13,6 +13,7 @@ int main() {
 
   const double freq = 10e9;
   MaxwellParams p;
+  p.allow_unvalidated_ports = true; // 1.0.0 modal terms under test
   p.omega = 2 * M_PI * freq;
 
   PortSurfaceMesh port1 = extract_surface_mesh(mesh, 2);

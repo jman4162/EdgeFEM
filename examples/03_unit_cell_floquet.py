@@ -166,7 +166,9 @@ def main():
    k_trans = np.array([k0 * np.sin(theta), 0, 0])
    em.set_floquet_phase(pbc, k_trans)
 
-   # Calculate S-parameters
+   # Calculate S-parameters. Floquet ports use the unvalidated 1.0.0
+   # modal terms, so the call raises ValueError without this opt-in.
+   params.allow_unvalidated_ports = True
    S = em.calculate_sparams_periodic(mesh, params, bc, pbc, ports)
    ```
    """)

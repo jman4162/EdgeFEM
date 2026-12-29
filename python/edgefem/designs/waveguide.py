@@ -297,7 +297,9 @@ Mesh.Algorithm3D = 1;  // Delaunay
 
         Args:
             freq: Frequency in Hz
-            use_eigenmode: Use eigenmode-based S-parameter extraction (default: True)
+            use_eigenmode: Use eigenmode-based S-parameter extraction (default: True).
+                False runs calculate_sparams with the unvalidated 1.0.0 modal
+                port terms (RuntimeWarning); use it only for comparisons.
             port_abc_scale: ABC operator scaling (default: 1.0, correct for the assembled surface mass matrix)
 
         Returns:
@@ -321,6 +323,9 @@ Mesh.Algorithm3D = 1;  // Delaunay
                 self._mesh, params, self._bc, self._ports
             )
         else:
+            # The 1.0.0 modal path: not validated (|S11| = 2.41 on WR-90 at
+            # 8 GHz). use_eigenmode=False is the caller's opt-in.
+            params.allow_unvalidated_ports = True
             S = em.calculate_sparams(self._mesh, params, self._bc, self._ports)
 
         self._last_freq = freq
@@ -408,7 +413,8 @@ Mesh.Algorithm3D = 1;  // Delaunay
             f_start: Start frequency in Hz
             f_stop: Stop frequency in Hz
             n_points: Number of frequency points (default: 11)
-            use_eigenmode: Use eigenmode-based extraction (default: True)
+            use_eigenmode: Use eigenmode-based extraction (default: True).
+                False runs the unvalidated 1.0.0 modal path; see sparams_at_freq.
             port_abc_scale: ABC operator scaling (default: 1.0)
             verbose: Print progress (default: False)
 

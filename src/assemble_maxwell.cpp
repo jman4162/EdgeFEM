@@ -93,7 +93,8 @@ constexpr double eta0 = mu0 * c0; // free-space impedance ≈ 377 ohms
 // These have no derivation behind them and their S-parameters are not
 // validated (WR-90 with analytic TE10 weights gives |S11| = 2.4 at 8 GHz);
 // calculate_sparams_eigenmode is the validated modal path. The S-parameter
-// functions print a one-time warning when a Modal port is present.
+// functions throw on a Modal port unless MaxwellParams::
+// allow_unvalidated_ports is set; assemble_maxwell prints a one-time warning.
 
 namespace {
 bool port_has_load(const WavePort &port) {
@@ -152,6 +153,19 @@ void warn_modal_sparams(const std::vector<WavePort> &ports) {
                "are not validated in this release. calculate_sparams_"
                "eigenmode is the validated modal path."
             << std::endl;
+}
+
+void check_modal_ports_allowed(const std::vector<WavePort> &ports,
+                               const MaxwellParams &p, const char *caller) {
+  if (!has_modal_ports(ports) || p.allow_unvalidated_ports)
+    return;
+  throw std::invalid_argument(
+      std::string(caller) +
+      ": modal or Floquet ports (any port not built by build_lumped_port) "
+      "get the 1.0.0 port terms, and their S-parameters are not validated "
+      "(WR-90 gives |S11| = 2.41 at 8 GHz). Use calculate_sparams_eigenmode "
+      "for wave ports, or set MaxwellParams.allow_unvalidated_ports = true "
+      "to run the unvalidated path anyway.");
 }
 
 void check_port_kinds(const std::vector<WavePort> &ports) {
@@ -582,6 +596,7 @@ SParamSolution calculate_sparams_with_fields(const Mesh &mesh,
   if (num_ports == 0)
     return out;
   check_port_kinds(ports);
+  check_modal_ports_allowed(ports, p, "calculate_sparams");
   warn_modal_sparams(ports);
 
   // One loaded matrix for all ports; port i only changes the RHS. The
@@ -734,6 +749,7 @@ calculate_sparams_periodic(const Mesh &mesh, const MaxwellParams &p,
   const int num_ports = static_cast<int>(ports.size());
   Eigen::MatrixXcd S(num_ports, num_ports);
   check_port_kinds(ports);
+  check_modal_ports_allowed(ports, p, "calculate_sparams_periodic");
   warn_modal_sparams(ports);
 
   for (int i = 0; i < num_ports; ++i) { // active port

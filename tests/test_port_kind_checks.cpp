@@ -4,7 +4,11 @@
 //    picks the formula from the active port only), so a mix of kinds gives
 //    a matrix that is neither one nor the other: the S-parameter functions
 //    must refuse it.
-// 2. The legacy diagonal port ABC (use_port_abc) must enter both the fast
+// 2. Modal ports get the unvalidated 1.0.0 terms in calculate_sparams(
+//    _with_fields), frequency_sweep and calculate_sparams_periodic, so those
+//    refuse them unless MaxwellParams::allow_unvalidated_ports is set.
+//    calculate_sparams_eigenmode, the validated modal path, ignores the flag.
+// 3. The legacy diagonal port ABC (use_port_abc) must enter both the fast
 //    (K/M) and slow frequency_sweep paths, so frequency_sweep at f equals
 //    calculate_sparams at f.
 
@@ -57,11 +61,25 @@ int main() {
   CHECK(throws_invalid(
       [&] { calculate_sparams_periodic(mesh, p, bc, PeriodicBC{}, mixed); }));
 
-  // 2. use_port_abc enters both sweep paths.
+  // 2. Modal ports are refused by default; the eigenmode path runs.
+  const std::vector<WavePort> modal{modal1, modal2};
+  CHECK(throws_invalid([&] { calculate_sparams(mesh, p, bc, modal, opts); }));
+  CHECK(throws_invalid(
+      [&] { calculate_sparams_with_fields(mesh, p, bc, modal, opts); }));
+  CHECK(
+      throws_invalid([&] { frequency_sweep(mesh, p, bc, modal, {f}, opts); }));
+  CHECK(throws_invalid(
+      [&] { calculate_sparams_periodic(mesh, p, bc, PeriodicBC{}, modal); }));
+  const Eigen::MatrixXcd S_eig =
+      calculate_sparams_eigenmode(mesh, p, bc, modal, opts);
+  std::cout << "eigenmode path: |S21| = " << std::abs(S_eig(1, 0)) << "\n";
+  CHECK(std::abs(S_eig(1, 0)) > 0.99);
+
+  // 3. use_port_abc enters both sweep paths (opt-in to the 1.0.0 terms).
   MaxwellParams p_abc = p;
+  p_abc.allow_unvalidated_ports = true;
   p_abc.use_port_abc = true;
   p_abc.port_abc_type = PortABCType::Beta;
-  const std::vector<WavePort> modal{modal1, modal2};
   const Eigen::MatrixXcd S_direct =
       calculate_sparams(mesh, p_abc, bc, modal, opts);
   const SweepResult sweep = frequency_sweep(mesh, p_abc, bc, modal, {f}, opts);

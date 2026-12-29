@@ -1,5 +1,63 @@
 # Changelog
 
+## Unreleased
+
+### Breaking changes
+
+- `calculate_sparams`, `calculate_sparams_with_fields`, `frequency_sweep` and
+  `calculate_sparams_periodic` now raise `std::invalid_argument` (Python:
+  `ValueError`) when given a modal or Floquet port, that is, any port not
+  built by `build_lumped_port`. Those ports get the 1.0.0 port terms, whose
+  S-parameters are not passive (|S11| = 2.41 on WR-90 at 8 GHz), and until
+  now the calls returned them with only a warning. Set the new
+  `MaxwellParams.allow_unvalidated_ports = True` to run them anyway (then
+  with a `RuntimeWarning`). `calculate_sparams_eigenmode` is unaffected and
+  remains the validated wave-port path. `UnitCellDesign(experimental=True)`
+  and `RectWaveguideDesign.sparams_at_freq(use_eigenmode=False)` set the
+  flag, since both are explicit opt-ins. `test_port_kind_checks` covers the
+  default refusal; the tests of the 1.0.0 terms set the flag, so the
+  known-issue tests still fail on their passivity checks.
+
+### Examples
+
+- `edgefem_waveguide_demo` uses the validated path (2D port modes and
+  `calculate_sparams_eigenmode`); it called `calculate_sparams` with modal
+  ports. `examples/run_waveguide_demo.sh` ran a binary name from before the
+  rename (`vectorem_waveguide_demo`) and now runs `edgefem_waveguide_demo`
+  from the repository root.
+
+### Documentation
+
+- Tutorial notebooks: all four imported the `vectorem` package and failed
+  on the first cell, and the earlier `mesh.tets` fix had not reached them.
+  Each now runs headless with `jupyter nbconvert --execute`.
+  - 01 (waveguide): fixed a `plot_sparams_vs_freq` call, and its summary
+    now states the measured S21 phase error (4.1 deg at 10 GHz, 7.0 deg at
+    most from 8 to 12 GHz over 50 mm) instead of "within ~2 deg".
+  - 02 (patch): the summary claimed resonance near 2.4 GHz and 3-5%
+    bandwidth; a run on a 369,751-tetrahedron mesh gives 2.340 GHz and
+    9.7 MHz (0.4%) at VSWR < 2, and the summary now says so and notes that
+    the directivity comes from the unvalidated far-field transform. The
+    feed section no longer calls the 5 mm offset a 50-ohm match (it gives
+    8.3 + j9.5 ohm at 2.4 GHz), the feed study reports the position with
+    the lowest return loss instead of an ad hoc |R - 50| + |X| score, and
+    a note gives the runtime (45 min, 14 GB with UMFPACK on an M3 Max).
+  - 03 (unit cell): rewritten around the bare grounded slab, the only cell
+    `UnitCellDesign` meshes, with the reflection phase compared against the
+    closed-form answer, so the notebook shows the size of the Floquet-port
+    error. It called `add_patch`, which raises.
+  - 04 (phased array): the sections that reported a plane-wave surface
+    impedance of an unmeshed patch cell as "active impedance" are removed;
+    the grating-lobe and array-factor sections remain.
+- `project_plan.md` is marked as the August 2025 plan, and its checked items
+  that were never built are corrected: scalar Helmholtz assembly (a stub),
+  Windows CI, PMC, manufactured-solution tests, shift-invert port
+  eigensolve and reference-plane de-embedding.
+- `edgefem_cad/README.md` states that the package is a non-functional stub
+  that is not shipped in the wheel.
+- README limitations table: a row for modal ports through the S-parameter
+  functions and the new opt-in.
+
 ## 1.1.1 (2026-12-03)
 
 Documentation and packaging only; the library code is the same as 1.1.0.

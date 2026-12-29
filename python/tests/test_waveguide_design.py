@@ -115,8 +115,35 @@ def test_mixed_port_kinds_are_refused():
     p = em.MaxwellParams()
     p.omega = 2 * np.pi * 10e9
     with pytest.raises(ValueError, match="Lumped and Modal"):
-        with pytest.warns(RuntimeWarning):
-            em.calculate_sparams(mesh, p, bc, [modal, lumped])
+        em.calculate_sparams(mesh, p, bc, [modal, lumped])
+
+
+def test_modal_ports_need_opt_in():
+    """Modal ports get the unvalidated 1.0.0 terms: calculate_sparams raises
+    ValueError by default and runs with a RuntimeWarning only when
+    allow_unvalidated_ports is set. calculate_sparams_eigenmode ignores the
+    flag."""
+    import pyedgefem as em
+    mesh = em.load_gmsh("examples/rect_waveguide.msh")
+    bc = em.build_edge_pec(mesh, 1)
+    dims = em.RectWaveguidePort()
+    dims.a, dims.b = 0.02286, 0.01016
+    mode = em.solve_te10_mode(dims, 10e9)
+    kc_sq = (np.pi / dims.a) ** 2
+    ports = [
+        em.build_wave_port_2d(mesh, tag, mode, set(bc.dirichlet_edges), kc_sq)
+        for tag in (2, 3)
+    ]
+    p = em.MaxwellParams()
+    p.omega = 2 * np.pi * 10e9
+    assert p.allow_unvalidated_ports is False
+    with pytest.raises(ValueError, match="calculate_sparams_eigenmode"):
+        em.calculate_sparams(mesh, p, bc, ports)
+    S = np.array(em.calculate_sparams_eigenmode(mesh, p, bc, ports))
+    assert abs(S[1, 0]) > 0.99
+    p.allow_unvalidated_ports = True
+    with pytest.warns(RuntimeWarning, match="not validated"):
+        em.calculate_sparams(mesh, p, bc, ports)
 
 
 def test_export_fields_vtk_uses_eigenmode_field(tmp_path):

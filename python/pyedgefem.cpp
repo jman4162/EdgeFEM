@@ -60,8 +60,9 @@ element_nodes(const Mesh &m, const std::vector<Element> &elements, int nverts) {
 }
 
 // RuntimeWarning (each call; Python's filters decide what is shown) when an
-// S-parameter or assembly function gets a Modal port. Not used by
-// calculate_sparams_eigenmode.
+// assembly function gets a Modal port, or an S-parameter function gets one
+// with MaxwellParams.allow_unvalidated_ports set (without it the C++ call
+// raises ValueError). Not used by calculate_sparams_eigenmode.
 void warn_modal_ports_py(const std::vector<WavePort> &ports,
                          bool assembly = false) {
   if (!has_modal_ports(ports))
@@ -468,7 +469,15 @@ PYBIND11_MODULE(pyedgefem, m) {
                      "a tuning parameter.")
       .def_readwrite("use_eigenmode_excitation",
                      &MaxwellParams::use_eigenmode_excitation,
-                     "Unused (no effect); use calculate_sparams_eigenmode.");
+                     "Unused (no effect); use calculate_sparams_eigenmode.")
+      .def_readwrite(
+          "allow_unvalidated_ports", &MaxwellParams::allow_unvalidated_ports,
+          "False (default): calculate_sparams, calculate_sparams_with_fields, "
+          "frequency_sweep and calculate_sparams_periodic raise ValueError on "
+          "a modal or Floquet port (any port not built by build_lumped_port), "
+          "whose 1.0.0 port terms give unvalidated S-parameters. True runs "
+          "them anyway with a RuntimeWarning. calculate_sparams_eigenmode is "
+          "the validated modal path and ignores this flag.");
 
   py::class_<MaxwellAssembly>(m, "MaxwellAssembly",
                               "Assembled Maxwell system (A, b).")
@@ -718,15 +727,17 @@ PYBIND11_MODULE(pyedgefem, m) {
       [](const Mesh &mesh, const MaxwellParams &p, const BC &bc,
          const std::vector<WavePort> &ports,
          const SolveOptions &opts) -> Eigen::MatrixXcd {
-        warn_modal_ports_py(ports);
+        if (p.allow_unvalidated_ports)
+          warn_modal_ports_py(ports);
         py::gil_scoped_release release;
         return calculate_sparams(mesh, p, bc, ports, opts);
       },
       "N-port S-matrix, one factorization, one solve per port. Lumped ports "
       "(build_lumped_port) get the gap-port load j k0 eta0 / Z0 v v^H; their "
       "weights are the voltage functional v and need no normalization. "
-      "Modal ports (every other builder) get the 1.0.0 port terms; their "
-      "S-parameters are not validated and a RuntimeWarning is emitted.",
+      "Modal ports (every other builder) get the 1.0.0 port terms, whose "
+      "S-parameters are not validated: ValueError unless "
+      "params.allow_unvalidated_ports is True (then a RuntimeWarning).",
       py::arg("mesh"), py::arg("params"), py::arg("bc"), py::arg("ports"),
       py::arg("solver_options") = SolveOptions());
 
@@ -734,7 +745,8 @@ PYBIND11_MODULE(pyedgefem, m) {
       "calculate_sparams_with_fields",
       [](const Mesh &mesh, const MaxwellParams &p, const BC &bc,
          const std::vector<WavePort> &ports, const SolveOptions &opts) {
-        warn_modal_ports_py(ports);
+        if (p.allow_unvalidated_ports)
+          warn_modal_ports_py(ports);
         SParamSolution sol;
         {
           py::gil_scoped_release release;
@@ -826,7 +838,8 @@ PYBIND11_MODULE(pyedgefem, m) {
          const std::vector<double> &frequencies, const SolveOptions &opts,
          const std::vector<std::size_t> &keep_indices,
          bool keep_min_reflection) {
-        warn_modal_ports_py(ports);
+        if (p.allow_unvalidated_ports)
+          warn_modal_ports_py(ports);
         SweepFieldRequest keep;
         keep.indices = keep_indices;
         keep.min_reflection = keep_min_reflection;
@@ -1060,13 +1073,15 @@ PYBIND11_MODULE(pyedgefem, m) {
       [](const Mesh &mesh, const MaxwellParams &p, const BC &bc,
          const PeriodicBC &pbc,
          const std::vector<WavePort> &ports) -> Eigen::MatrixXcd {
-        warn_modal_ports_py(ports);
+        if (p.allow_unvalidated_ports)
+          warn_modal_ports_py(ports);
         py::gil_scoped_release release;
         return calculate_sparams_periodic(mesh, p, bc, pbc, ports);
       },
       "Calculate S-parameters with periodic BC. Floquet ports from "
       "build_wave_port are Modal: 1.0.0 port terms, S-parameters not "
-      "validated (RuntimeWarning).",
+      "validated, so ValueError unless params.allow_unvalidated_ports is "
+      "True (then a RuntimeWarning).",
       py::arg("mesh"), py::arg("params"), py::arg("bc"), py::arg("pbc"),
       py::arg("ports"));
 

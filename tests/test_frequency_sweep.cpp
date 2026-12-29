@@ -85,6 +85,7 @@ int main(int argc, char **argv) {
 
     // Calculate K/(k0²M) ratio
     MaxwellParams p;
+    p.allow_unvalidated_ports = true; // 1.0.0 modal terms under test
     p.omega = omega;
     auto asmbl = assemble_maxwell(mesh, p, bc, {}, -1);
 
@@ -153,6 +154,7 @@ int main(int argc, char **argv) {
     WavePort wp2 = build_wave_port(mesh, port2_surf, mode2);
 
     MaxwellParams p;
+    p.allow_unvalidated_ports = true; // 1.0.0 modal terms under test
     p.omega = omega;
 
     std::vector<WavePort> ports{wp1, wp2};
@@ -184,6 +186,7 @@ int main(int argc, char **argv) {
                                 build_wave_port(mesh, port2_surf, mode2)};
 
     MaxwellParams p;
+    p.allow_unvalidated_ports = true; // 1.0.0 modal terms under test
     p.omega = 2 * M_PI * f_port;
     SweepResult sweep = frequency_sweep(mesh, p, bc, ports, freqs, opts);
     CHECK(sweep.S_matrices.size() == freqs.size());
@@ -201,6 +204,7 @@ int main(int argc, char **argv) {
 
       // Same ports through calculate_sparams at this frequency.
       MaxwellParams pf;
+      pf.allow_unvalidated_ports = true; // 1.0.0 modal terms under test
       pf.omega = 2 * M_PI * freqs[i];
       const Eigen::MatrixXcd S_ref =
           calculate_sparams(mesh, pf, bc, ports, opts);
