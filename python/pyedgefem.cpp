@@ -62,23 +62,22 @@ element_nodes(const Mesh &m, const std::vector<Element> &elements, int nverts) {
 // RuntimeWarning (each call; Python's filters decide what is shown) when an
 // assembly function gets a Modal port, or an S-parameter function gets one
 // with MaxwellParams.allow_unvalidated_ports set (without it the C++ call
-// raises ValueError). Not used by calculate_sparams_eigenmode.
+// raises ValueError). Not used by calculate_sparams_eigenmode and
+// calculate_sparams_floquet.
 void warn_modal_ports_py(const std::vector<WavePort> &ports,
                          bool assembly = false) {
   if (!has_modal_ports(ports))
     return;
   const char *msg =
-      assembly
-          ? "assemble_maxwell with modal or Floquet ports (any port not "
-            "built by build_lumped_port) applies the 1.0.0 port terms; "
-            "fields and S-parameters from them are not validated in this "
-            "release. calculate_sparams_eigenmode is the validated modal "
-            "path."
-          : "S-parameters computed with modal or Floquet ports (any port "
-            "not built by build_lumped_port). Modal and Floquet port "
-            "S-parameters are not validated in this release; they use the "
-            "1.0.0 port terms unchanged. calculate_sparams_eigenmode is the "
-            "validated modal path.";
+      assembly ? "assemble_maxwell with modal or Floquet ports (any port not "
+                 "built by build_lumped_port) applies the 1.0.0 port terms; "
+                 "fields and S-parameters from them are not validated. Use "
+                 "calculate_sparams_eigenmode for wave ports and "
+                 "calculate_sparams_floquet for unit cells."
+               : "S-parameters computed with modal or Floquet ports (any port "
+                 "not built by build_lumped_port) use the 1.0.0 port terms "
+                 "here and are not validated. Use calculate_sparams_eigenmode "
+                 "for wave ports and calculate_sparams_floquet for unit cells.";
   if (PyErr_WarnEx(PyExc_RuntimeWarning, msg, 1) < 0)
     throw py::error_already_set();
 }
@@ -476,8 +475,9 @@ PYBIND11_MODULE(pyedgefem, m) {
           "frequency_sweep and calculate_sparams_periodic raise ValueError on "
           "a modal or Floquet port (any port not built by build_lumped_port), "
           "whose 1.0.0 port terms give unvalidated S-parameters. True runs "
-          "them anyway with a RuntimeWarning. calculate_sparams_eigenmode is "
-          "the validated modal path and ignores this flag.");
+          "them anyway with a RuntimeWarning. calculate_sparams_eigenmode "
+          "and calculate_sparams_floquet are the validated modal paths and "
+          "ignore this flag.");
 
   py::class_<MaxwellAssembly>(m, "MaxwellAssembly",
                               "Assembled Maxwell system (A, b).")
@@ -557,6 +557,19 @@ PYBIND11_MODULE(pyedgefem, m) {
       .def_readwrite("kind", &WavePort::kind,
                      "PortKind: Lumped from build_lumped_port, Modal "
                      "(default) from every other builder.");
+
+  m.def("build_tem_port", &build_tem_port,
+        "Port with a uniform field along `polarization`, for a box with PEC\n"
+        "walls normal to it and PMC walls parallel to it (normal incidence).\n"
+        "Use with calculate_sparams_eigenmode.",
+        py::arg("mesh"), py::arg("surface_tag"), py::arg("polarization"));
+
+  m.def("build_floquet_port", &build_floquet_port,
+        "Port with the specular Floquet mode at (theta, phi) in radians.\n"
+        "Build it again at every frequency. Use with\n"
+        "calculate_sparams_floquet.",
+        py::arg("mesh"), py::arg("surface_tag"), py::arg("k0"),
+        py::arg("theta"), py::arg("phi"), py::arg("pol"));
 
   m.def("extract_surface_mesh", &extract_surface_mesh,
         "Extract a surface mesh for a port.", py::arg("mesh"),
@@ -1078,12 +1091,20 @@ PYBIND11_MODULE(pyedgefem, m) {
         py::gil_scoped_release release;
         return calculate_sparams_periodic(mesh, p, bc, pbc, ports);
       },
-      "Calculate S-parameters with periodic BC. Floquet ports from "
-      "build_wave_port are Modal: 1.0.0 port terms, S-parameters not "
-      "validated, so ValueError unless params.allow_unvalidated_ports is "
-      "True (then a RuntimeWarning).",
+      "Calculate S-parameters with periodic BC and the 1.0.0 port terms. "
+      "Not validated for Floquet ports, so ValueError unless "
+      "params.allow_unvalidated_ports is True (then a RuntimeWarning). Use "
+      "calculate_sparams_floquet instead.",
       py::arg("mesh"), py::arg("params"), py::arg("bc"), py::arg("pbc"),
       py::arg("ports"));
+
+  m.def("calculate_sparams_floquet", &calculate_sparams_floquet,
+        py::call_guard<py::gil_scoped_release>(),
+        "S-parameters of a periodic cell between build_floquet_port ports.\n"
+        "pbcs lists one PeriodicBC per periodic direction, each with the\n"
+        "phase of the ports' transverse wave vector (set_floquet_phase).",
+        py::arg("mesh"), py::arg("params"), py::arg("bc"), py::arg("pbcs"),
+        py::arg("ports"), py::arg("opts") = SolveOptions());
 
   // Active impedance
   py::class_<ActiveImpedanceResult>(m, "ActiveImpedanceResult",

@@ -114,6 +114,10 @@ Volume(1) = {1};
 Surface Loop(2) = {7, 8, 9, 10, 11, 12, 2};
 Volume(2) = {2};
 
+// Same mesh on opposite faces, needed to pair their edges
+Periodic Surface {4, 10} = {6, 12} Translate {cell_size, 0, 0};
+Periodic Surface {5, 11} = {3, 9} Translate {0, cell_size, 0};
+
 // Physical groups
 Physical Surface("Ground", 1) = {1};        // Ground plane (PEC)
 Physical Surface("Patch", 2) = {8};         // Patch (PEC)

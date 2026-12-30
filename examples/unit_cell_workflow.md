@@ -1,6 +1,6 @@
 # Unit Cell Simulation Workflow
 
-> **Experimental, not validated.** EdgeFEM has no validated Floquet port yet: `UnitCellDesign` uses the 1.0.0 modal port terms (on a bare grounded slab |R| = 1 but arg(R) is 30–106 deg off), applies the periodic BC on the x faces only, and does not mesh patches, slots or vias (`add_patch` and friends raise). Its results need `experimental=True`. At the low level, `calculate_sparams_periodic` raises `ValueError` on these ports unless `params.allow_unvalidated_ports = True`; add that line to the snippets below. The Floquet phase convention is exp(-j k_t·L) (time convention exp(+jωt)). See [validation](../docs/validation.md).
+> **Status.** `UnitCellDesign` solves layered substrates under a Floquet port, checked against the exact slab for TE and TM up to 60 deg. It does not mesh patches, slots or vias: `add_patch` and friends raise, so the steps below that add a patch do not run yet. Results from 1.1.1 and earlier used an unvalidated port. The Floquet phase convention is exp(-j k_t·L) (time convention exp(+jωt)). See [validation](../docs/validation.md).
 
 This guide explains how to simulate phased array unit cells using periodic boundary conditions (Floquet analysis) in EdgeFEM.
 
@@ -41,11 +41,17 @@ Physical Surface("FloquetPort", 3) = {top_face};
 // PEC boundaries
 Physical Surface("Ground", 1) = {bottom_face};
 Physical Surface("Patch", 2) = {patch_surface};
+
+// Same mesh on opposite faces, needed to pair their edges
+Periodic Surface {right_face} = {left_face} Translate {cell_size, 0, 0};
+Periodic Surface {back_face} = {front_face} Translate {0, cell_size, 0};
 ```
+
+`examples/unit_cell.geo` is a complete cell with these tags.
 
 Generate the mesh:
 ```bash
-gmsh unit_cell.geo -3 -o unit_cell.msh
+gmsh unit_cell.geo -3 -format msh2 -o unit_cell.msh
 ```
 
 ## Step 2: Set Up Periodic Boundary Conditions
@@ -95,8 +101,8 @@ pbc_y = em.build_periodic_pairs(mesh, 6, 7, period_y)
 The phase shift determines the scan angle of the array:
 
 ```
-phase_x = exp(j * kx * Lx)
-phase_y = exp(j * ky * Ly)
+phase_x = exp(-j * kx * Lx)
+phase_y = exp(-j * ky * Ly)
 
 where:
   kx = k0 * sin(θ) * cos(φ)
@@ -112,134 +118,96 @@ where:
 double freq = 10e9;
 double k0 = 2 * M_PI * freq / 299792458.0;
 double theta = 30.0 * M_PI / 180.0;  // 30° scan
-double phi = 0.0;  // E-plane
+double phi = 0.0;
 
-// Compute phase shifts
-auto phase_x = floquet_phase_from_angle(period_x, theta, phi, k0);
-auto phase_y = floquet_phase_from_angle(period_y, theta, phi, k0);
-
-// Apply to periodic BC
-set_floquet_phase(pbc_x, Eigen::Vector2d(k0 * sin(theta) * cos(phi), 0));
+Eigen::Vector2d k_t(k0 * sin(theta) * cos(phi), k0 * sin(theta) * sin(phi));
+set_floquet_phase(pbc_x, k_t);
+set_floquet_phase(pbc_y, k_t);
 ```
 
 ### Python API
 
 ```python
-import numpy as np
-
 c0 = 299792458.0
 freq = 10e9
 k0 = 2 * np.pi * freq / c0
 theta = np.radians(30)  # 30° scan
-phi = 0  # E-plane
+phi = 0.0
 
-kx = k0 * np.sin(theta) * np.cos(phi)
-ky = k0 * np.sin(theta) * np.sin(phi)
-
-em.set_floquet_phase(pbc_x, np.array([kx, ky]))
+k_t = k0 * np.sin(theta) * np.array([np.cos(phi), np.sin(phi)])
+em.set_floquet_phase(pbc_x, k_t)
+em.set_floquet_phase(pbc_y, k_t)
 ```
 
-## Step 4: Assemble and Solve with Periodic BC
+## Step 4: Solve with a Floquet Port
+
+The port carries the specular mode at the same angle as the periodic faces. Its
+weights depend on k0, so build it again at every frequency.
 
 ### C++ API
 
 ```cpp
 BC bc = build_edge_pec(mesh, 1);  // Ground plane
-// Also apply PEC to patch: merge into bc.dirichlet_edges
+// Also apply PEC to the patch: merge into bc.dirichlet_edges
 
 MaxwellParams params;
 params.omega = 2 * M_PI * freq;
-params.eps_r = 1.0;
-params.mu_r = 1.0;
+params.eps_r_regions[100] = 4.4;  // substrate volume
 
-// Combined periodic BC (merge x and y pairs)
-PeriodicBC pbc_combined;
-pbc_combined.pairs.insert(pbc_combined.pairs.end(),
-                          pbc_x.pairs.begin(), pbc_x.pairs.end());
-pbc_combined.pairs.insert(pbc_combined.pairs.end(),
-                          pbc_y.pairs.begin(), pbc_y.pairs.end());
-pbc_combined.phase_shift = phase_x * phase_y;  // Combined phase
-
-// Set up Floquet port
-std::vector<WavePort> ports = { floquet_port };
-
-// Assemble with periodic BC
-auto asmbl = assemble_maxwell_periodic(mesh, params, bc, pbc_combined, ports, 0);
-
-// Solve
-auto result = solve_linear(asmbl.A, asmbl.b, {});
-
-// Calculate S-parameters
-auto S = calculate_sparams_periodic(mesh, params, bc, pbc_combined, ports);
+std::vector<WavePort> ports = {
+    build_floquet_port(mesh, 3, k0, theta, phi, ModePolarization::TE)};
+auto S = calculate_sparams_floquet(mesh, params, bc, {pbc_x, pbc_y}, ports);
 ```
 
 ### Python API
 
 ```python
-bc = em.build_edge_pec(mesh, 1)
+bc = em.build_edge_pec(mesh, 1)       # ground plane
+bc.merge(em.build_edge_pec(mesh, 2))  # patch
 
 params = em.MaxwellParams()
 params.omega = 2 * np.pi * freq
-params.eps_r = 1.0 + 0j
-params.mu_r = 1.0 + 0j
+params.eps_r_regions = {100: 4.4}  # substrate volume
 
-# Assemble with periodic BC
-asm = em.assemble_maxwell_periodic(mesh, params, bc, pbc_combined, ports, 0)
+opts = em.SolveOptions()
+opts.use_direct = True
 
-# Solve
-result = em.solve_linear(asm.A, asm.b)
-print(f"Converged: {result.converged}, Iterations: {result.iters}")
-
-# Calculate S-parameters
-S = em.calculate_sparams_periodic(mesh, params, bc, pbc_combined, ports)
-print(f"S11 = {S[0,0]:.4f} ({20*np.log10(abs(S[0,0])):.2f} dB)")
+ports = [em.build_floquet_port(mesh, 3, k0, theta, phi, em.ModePolarization.TE)]
+S = em.calculate_sparams_floquet(mesh, params, bc, [pbc_x, pbc_y], ports, opts)
+print(f"R = {S[0,0]:.4f} ({20*np.log10(abs(S[0,0])):.2f} dB)")
 ```
+
+S is the ratio of the tangential electric fields at the port plane. A metal
+plane at the port gives -1 for TE and TM.
 
 ## Step 5: Scan Angle Sweep
 
-To characterize active impedance vs. scan angle:
-
 ```python
 scan_angles = np.linspace(0, 60, 31)  # 0° to 60° in 2° steps
-s11_vs_theta = []
+r_vs_theta = []
 
-for theta_deg in scan_angles:
-    theta = np.radians(theta_deg)
-
-    # Update phase shifts
-    kx = k0 * np.sin(theta)
-    ky = 0  # E-plane scan
-
-    em.set_floquet_phase(pbc_x, np.array([kx, ky]))
-    em.set_floquet_phase(pbc_y, np.array([kx, ky]))
-
-    # Recombine PBC
-    pbc_combined.phase_shift = np.exp(1j * kx * cell_size)
-
-    # Calculate S-parameters
-    S = em.calculate_sparams_periodic(mesh, params, bc, pbc_combined, ports)
-    s11_vs_theta.append(S[0,0])
-
-    print(f"θ = {theta_deg:5.1f}°: S11 = {20*np.log10(abs(S[0,0])):+6.2f} dB")
+for theta in np.radians(scan_angles):
+    k_t = np.array([k0 * np.sin(theta), 0.0])
+    em.set_floquet_phase(pbc_x, k_t)
+    em.set_floquet_phase(pbc_y, k_t)
+    ports = [em.build_floquet_port(mesh, 3, k0, theta, 0.0, em.ModePolarization.TE)]
+    S = em.calculate_sparams_floquet(mesh, params, bc, [pbc_x, pbc_y], ports, opts)
+    r_vs_theta.append(S[0, 0])
 ```
 
-## Step 6: Active Impedance Calculation
+## Step 6: Surface Impedance
 
-The active impedance (scan impedance) is related to the active reflection coefficient:
+At normal incidence the reflection gives the impedance seen by a plane wave:
 
 ```python
-# From S-parameter at scan angle
-s11_active = s11_vs_theta[-1]  # At 60° scan
-
-# Active VSWR
-vswr = (1 + abs(s11_active)) / (1 - abs(s11_active))
-print(f"Active VSWR at 60°: {vswr:.2f}")
-
-# Active impedance
-z0 = 50.0
-z_active = z0 * (1 + s11_active) / (1 - s11_active)
-print(f"Active impedance: {z_active.real:.1f} + j{z_active.imag:.1f} Ω")
+eta0 = 376.730313
+R = r_vs_theta[0]                               # at the port plane, theta = 0
+R_surface = R * np.exp(2j * k0 * d)             # d = 0.010 m: port height above the patch
+Z_surface = eta0 * (1 + R_surface) / (1 - R_surface)
 ```
+
+This is not the active impedance of an antenna element, which needs a feed port
+inside the cell.
 
 ## Step 7: Export Results
 

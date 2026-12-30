@@ -541,6 +541,60 @@ WavePort build_wave_port_2d(const Mesh &mesh, int surface_tag,
   return port;
 }
 
+namespace {
+// Port whose field is e0 exp(-j k_t . r) on the face, with the line integral
+// of that field along each edge as weight.
+WavePort plane_wave_port(const Mesh &mesh, int surface_tag,
+                         const Eigen::Vector3d &e0, const Eigen::Vector3d &kt) {
+  std::set<int> edge_set;
+  for (const auto &tri : mesh.tris)
+    if (tri.phys == surface_tag)
+      edge_set.insert(tri.edges.begin(), tri.edges.begin() + 3);
+  if (edge_set.empty())
+    throw std::invalid_argument("port surface tag " +
+                                std::to_string(surface_tag) +
+                                " has no triangles");
+  WavePort port;
+  port.surface_tag = surface_tag;
+  port.edges.assign(edge_set.begin(), edge_set.end());
+  port.weights.resize(port.edges.size());
+  const std::complex<double> j(0.0, 1.0);
+  for (size_t k = 0; k < port.edges.size(); ++k) {
+    const Edge &e = mesh.edges[port.edges[k]];
+    const Eigen::Vector3d &p0 = mesh.nodes[mesh.nodeIndex.at(e.n0)].xyz;
+    const Eigen::Vector3d &p1 = mesh.nodes[mesh.nodeIndex.at(e.n1)].xyz;
+    const Eigen::Vector3d d = p1 - p0;
+    const double half = 0.5 * kt.dot(d);
+    const double sinc = std::abs(half) < 1e-8 ? 1.0 : std::sin(half) / half;
+    port.weights(k) = e0.dot(d) * sinc * std::exp(-j * kt.dot(0.5 * (p0 + p1)));
+  }
+  port.mode.kc = kt.norm();
+  return port;
+}
+} // namespace
+
+WavePort build_tem_port(const Mesh &mesh, int surface_tag,
+                        const Eigen::Vector3d &polarization) {
+  if (!(polarization.norm() > 0.0))
+    throw std::invalid_argument("build_tem_port: polarization is zero");
+  return plane_wave_port(mesh, surface_tag, polarization.normalized(),
+                         Eigen::Vector3d::Zero());
+}
+
+WavePort build_floquet_port(const Mesh &mesh, int surface_tag, double k0,
+                            double theta, double phi, ModePolarization pol) {
+  if (!(k0 > 0.0) || !(theta >= 0.0) || !(theta < 0.5 * M_PI))
+    throw std::invalid_argument(
+        "build_floquet_port: need k0 > 0 and 0 <= theta < pi/2");
+  const Eigen::Vector3d along(std::cos(phi), std::sin(phi), 0.0);
+  const Eigen::Vector3d across(-std::sin(phi), std::cos(phi), 0.0);
+  WavePort port = plane_wave_port(mesh, surface_tag,
+                                  pol == ModePolarization::TE ? across : along,
+                                  k0 * std::sin(theta) * along);
+  port.mode.pol = pol;
+  return port;
+}
+
 Eigen::SparseMatrix<double>
 assemble_port_surface_mass(const Mesh &mesh, int surface_tag,
                            const std::unordered_set<int> &dirichlet_edges) {

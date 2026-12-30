@@ -398,14 +398,12 @@ vp.plot_pattern_3d_cuts(pattern, title="2.4 GHz Patch", save="patch_pattern.png"
 
 ## UnitCellDesign
 
-Periodic metasurface/metamaterial unit cell. **Experimental**: there is no
-validated Floquet port yet. The port uses the 1.0.0 modal terms; on a bare
-grounded slab |R| = 1 but arg(R) is 30–106 deg off the analytic value
-([validation](../validation.md)). The periodic BC is applied on the x faces
-only. `reflection_transmission()` and the methods built on it raise
-`NotImplementedError` unless the design is built with `experimental=True`;
-incidence with k_y != 0 raises `ValueError`. Patches, slots and vias are not
-meshed: `add_patch`, `add_slot` and `add_via` raise `NotImplementedError`.
+Periodic unit cell of a layered substrate, on a ground plane or with air on
+both sides, under a TE or TM plane wave at any angle below grazing. The ports
+are `build_floquet_port` with `calculate_sparams_floquet`, periodic in x and
+y ([validation](../validation.md)). They absorb the specular mode only.
+Patches, slots and vias are not meshed: `add_patch`, `add_slot` and `add_via`
+raise `NotImplementedError`.
 
 ```python
 from edgefem.designs import UnitCellDesign
@@ -440,7 +438,7 @@ UnitCellDesign(
 | `air_height_above` | float | Air region above substrate |
 | `air_height_below` | float | Air region below (for FSS configurations) |
 | `has_ground_plane` | bool | Whether there's a PEC ground at z=0 |
-| `experimental` | bool | Allow the unvalidated reflection/transmission results |
+| `experimental` | bool | No effect; kept so that 1.1.1 code still runs |
 
 ### Properties
 
@@ -568,13 +566,12 @@ from edgefem.designs import UnitCellDesign
 import edgefem.plots as vp
 import numpy as np
 
-# Bare grounded substrate; results are NOT validated (experimental=True)
+# Bare grounded substrate
 cell = UnitCellDesign(
     period_x=5e-3,
     period_y=5e-3,
     substrate_height=0.5e-3,
     substrate_eps_r=3.5,
-    experimental=True,
 )
 
 # Generate mesh

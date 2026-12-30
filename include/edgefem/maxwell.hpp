@@ -105,7 +105,8 @@ struct MaxwellParams {
   // frequency_sweep and calculate_sparams_periodic, and their S-parameters
   // are not validated (WR-90 gives |S11| = 2.41 at 8 GHz). Those functions
   // throw std::invalid_argument on a Modal port unless this is true.
-  // calculate_sparams_eigenmode is the validated modal path and ignores it.
+  // calculate_sparams_eigenmode and calculate_sparams_floquet are the
+  // validated modal paths and ignore it.
   bool allow_unvalidated_ports = false;
 
   /// Get effective permittivity for a given physical region tag
@@ -254,16 +255,17 @@ void fill_sparam_column(Eigen::MatrixXcd &S, int active,
 bool has_modal_ports(const std::vector<WavePort> &ports);
 
 /// Prints a warning to stderr, once per process, when `ports` holds a Modal
-/// port: modal and Floquet port fields and S-parameters are not validated
-/// in this release. assemble_maxwell (so also assemble_maxwell_periodic)
-/// calls it, as do the S-parameter functions when p.allow_unvalidated_ports
-/// lets a Modal port through; calculate_sparams_eigenmode does not.
+/// port: the 1.0.0 terms it gets there are not validated.
+/// assemble_maxwell (so also assemble_maxwell_periodic) calls it, as do the
+/// S-parameter functions when p.allow_unvalidated_ports lets a Modal port
+/// through; calculate_sparams_eigenmode and calculate_sparams_floquet do not.
 void warn_modal_sparams(const std::vector<WavePort> &ports);
 
 /// Throws std::invalid_argument when `ports` holds a Modal port and
 /// p.allow_unvalidated_ports is false. calculate_sparams(_with_fields),
 /// frequency_sweep and calculate_sparams_periodic call it; the message
-/// names `caller` and points to calculate_sparams_eigenmode.
+/// names `caller` and points to calculate_sparams_eigenmode and
+/// calculate_sparams_floquet.
 void check_modal_ports_allowed(const std::vector<WavePort> &ports,
                                const MaxwellParams &p, const char *caller);
 
@@ -278,7 +280,8 @@ void check_port_kinds(const std::vector<WavePort> &ports);
 /// solve gives a NaN column. Lumped ports get the gap-port terms. Modal
 /// ports get the 1.0.0 terms, whose S-parameters are not validated: a Modal
 /// port throws std::invalid_argument unless p.allow_unvalidated_ports is
-/// set. Modal ports are verified only through calculate_sparams_eigenmode.
+/// set. Modal ports are verified only through calculate_sparams_eigenmode
+/// and calculate_sparams_floquet.
 Eigen::MatrixXcd calculate_sparams(const Mesh &mesh, const MaxwellParams &p,
                                    const BC &bc,
                                    const std::vector<WavePort> &ports,
@@ -310,10 +313,10 @@ void normalize_port_weights(const Mesh &mesh, const MaxwellParams &p,
 
 /// Calculate S-parameters with periodic boundary conditions, for unit cell
 /// simulations under Floquet excitation. Port terms as in
-/// calculate_sparams. Floquet ports built with build_wave_port are Modal:
-/// their S-parameters use the 1.0.0 terms and are not validated, so the
-/// call throws std::invalid_argument unless p.allow_unvalidated_ports is
-/// set.
+/// calculate_sparams. Floquet ports are Modal: here their S-parameters use
+/// the 1.0.0 terms and are not validated, so the call throws
+/// std::invalid_argument unless p.allow_unvalidated_ports is set. Use
+/// calculate_sparams_floquet instead.
 Eigen::MatrixXcd calculate_sparams_periodic(const Mesh &mesh,
                                             const MaxwellParams &p,
                                             const BC &bc, const PeriodicBC &pbc,
@@ -355,6 +358,28 @@ calculate_sparams_eigenmode(const Mesh &mesh, const MaxwellParams &p,
 SParamSolution calculate_sparams_eigenmode_with_fields(
     const Mesh &mesh, const MaxwellParams &p, const BC &bc,
     const std::vector<WavePort> &ports,
+    const SolveOptions &opts = SolveOptions());
+
+/// S-parameters of a periodic cell between ports from build_floquet_port:
+/// the port operator of calculate_sparams_eigenmode on the system reduced by
+/// the periodic constraints. Reflection and transmission are those of the
+/// tangential electric field of the specular mode, referred to the port
+/// planes.
+///
+/// @param pbcs Periodic faces, one entry per direction, each with the phase
+///             of the ports' k_t (set_floquet_phase). A direction left out
+///             ends in PMC (natural) or PEC (in bc) walls, which is exact
+///             when the cell and the incident field are symmetric in it.
+Eigen::MatrixXcd
+calculate_sparams_floquet(const Mesh &mesh, const MaxwellParams &p,
+                          const BC &bc, const std::vector<PeriodicBC> &pbcs,
+                          const std::vector<WavePort> &ports,
+                          const SolveOptions &opts = SolveOptions());
+
+/// calculate_sparams_floquet() that also returns the field solutions.
+SParamSolution calculate_sparams_floquet_with_fields(
+    const Mesh &mesh, const MaxwellParams &p, const BC &bc,
+    const std::vector<PeriodicBC> &pbcs, const std::vector<WavePort> &ports,
     const SolveOptions &opts = SolveOptions());
 
 } // namespace edgefem

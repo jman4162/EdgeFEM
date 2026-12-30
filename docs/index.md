@@ -2,7 +2,7 @@
 
 **3D Finite-Element Electromagnetics Simulator for RF and mmWave**
 
-EdgeFEM is an open-source full-wave frequency-domain FEM solver for RF and microwave structures: hollow waveguides and probe-fed patch antennas, with experimental support for periodic unit cells. It computes S-parameters, electromagnetic fields, and radiation patterns using lowest-order Nédélec (edge) tetrahedral elements. Validated so far: WR-90 and WR-42 wave-port S-parameters (7–12 and 20–26 GHz) against analytic TE10 results, and a 2.45 GHz probe-fed patch against openEMS (see [Validation](validation.md)). Unit-cell reflection is not validated.
+EdgeFEM is an open-source full-wave frequency-domain FEM solver for RF and microwave structures: hollow waveguides, probe-fed patch antennas and periodic unit cells. It computes S-parameters, electromagnetic fields, and radiation patterns using lowest-order Nédélec (edge) tetrahedral elements. Validated so far: WR-90 and WR-42 wave-port S-parameters (7–12 and 20–26 GHz) against analytic TE10 results, a 2.45 GHz probe-fed patch against openEMS, and unit cells of layered dielectric against exact slabs for TE and TM up to 60° (see [Validation](validation.md)). Unit cells with metal are checked on one thin strip grid only.
 
 ## Key Features
 
@@ -10,7 +10,7 @@ EdgeFEM is an open-source full-wave frequency-domain FEM solver for RF and micro
 |---------|-------------|
 | **S-parameters** | Wave ports with 2D discrete port modes and assembled surface-mass ABC; lumped ports for antenna feeds |
 | **Radiation Patterns** | 3D far-field via Stratton-Chu integration |
-| **Periodic Structures** | Phase-shifted (Bloch) periodic BCs along one lattice axis, for small unit cells |
+| **Periodic Structures** | Bloch-periodic BCs along one or two lattice axes; TE and TM Floquet ports for the specular mode |
 | **Open Boundaries** | First-order ABC; an experimental graded absorbing layer (isotropic, matched at normal incidence only) |
 | **Python SDK** | Full scriptable API with NumPy integration |
 | **High-level Design Classes** | `RectWaveguideDesign`, `PatchAntennaDesign`, `UnitCellDesign` |

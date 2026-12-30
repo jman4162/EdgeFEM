@@ -49,12 +49,25 @@ double tet_aspect_ratio(const Mesh &mesh, const Element &tet) {
   return max_edge / min_edge;
 }
 
+static double tet_longest_edge(const Mesh &mesh, const Element &tet) {
+  double longest = 0.0;
+  for (int a = 0; a < 4; ++a)
+    for (int b = a + 1; b < 4; ++b)
+      longest =
+          std::max(longest, (mesh.nodes[mesh.nodeIndex.at(tet.conn[a])].xyz -
+                             mesh.nodes[mesh.nodeIndex.at(tet.conn[b])].xyz)
+                                .norm());
+  return longest;
+}
+
 MeshQualityReport validate_mesh(const Mesh &mesh) {
   MeshQualityReport report;
   report.min_volume = std::numeric_limits<double>::max();
   report.max_aspect_ratio = 0.0;
 
-  constexpr double volume_tol = 1e-15;
+  // Relative to the element's own size, V / L_max^3 (0.118 for a regular
+  // tet): a fixed volume would flag every element below about 10 um.
+  constexpr double shape_tol = 1e-9;
 
   for (size_t i = 0; i < mesh.tets.size(); ++i) {
     const auto &tet = mesh.tets[i];
@@ -68,7 +81,8 @@ MeshQualityReport validate_mesh(const Mesh &mesh) {
       report.max_aspect_ratio = ar;
     }
 
-    if (std::abs(vol) < volume_tol) {
+    const double longest = tet_longest_edge(mesh, tet);
+    if (std::abs(vol) <= shape_tol * longest * longest * longest) {
       report.num_degenerate_tets++;
       report.bad_tet_indices.push_back(static_cast<int>(i));
     } else if (vol < 0) {

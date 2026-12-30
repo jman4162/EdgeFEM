@@ -5,9 +5,9 @@
 // (tag 2). With PEC on the x faces (tags 5, 6) and the y faces (3, 4) left
 // natural (PMC), the x-polarized TEM plane wave E = x exp(-j k z) is an
 // exact mode of the box: E is normal to the PEC walls and H (along y) is
-// normal to the PMC walls. The port is that mode (kc = 0), weights = the
-// edge line integrals of x (the x extent of each edge), solved with the
-// eigenmode port operator j beta M_s.
+// normal to the PMC walls. build_tem_port gives that mode (kc = 0, weights =
+// the x extent of each edge), solved with the eigenmode port operator
+// j beta M_s.
 //
 // Analytic slab (exp(+j omega t)), referred to the port planes:
 //   Gamma = (1 - n) / (1 + n), P = exp(-j k0 n d),
@@ -21,7 +21,6 @@
 #include <complex>
 #include <iomanip>
 #include <iostream>
-#include <set>
 
 #include "edgefem/maxwell.hpp"
 
@@ -31,26 +30,6 @@ namespace {
 constexpr double c0 = 299792458.0;
 constexpr double z1 = 0.0135, z2 = 0.0165, Lz = 0.030;
 constexpr double eps_slab = 4.0;
-
-WavePort tem_port(const Mesh &mesh, int tag) {
-  std::set<int> edge_set;
-  for (const auto &tri : mesh.tris)
-    if (tri.phys == tag)
-      for (int e : tri.edges)
-        edge_set.insert(e);
-  WavePort port;
-  port.surface_tag = tag;
-  port.edges.assign(edge_set.begin(), edge_set.end());
-  port.weights.resize(port.edges.size());
-  for (size_t k = 0; k < port.edges.size(); ++k) {
-    const Edge &e = mesh.edges[port.edges[k]];
-    const double dx = mesh.nodes[mesh.nodeIndex.at(e.n1)].xyz.x() -
-                      mesh.nodes[mesh.nodeIndex.at(e.n0)].xyz.x();
-    port.weights(k) = dx;
-  }
-  port.mode.kc = 0.0; // TEM: beta = k0 sqrt(eps_r)
-  return port;
-}
 
 void analytic(double f, std::complex<double> &S11, std::complex<double> &S21) {
   const std::complex<double> j(0.0, 1.0);
@@ -69,7 +48,9 @@ int main() {
   BC bc = build_edge_pec(mesh, 5);                      // x = 0
   for (int e : build_edge_pec(mesh, 6).dirichlet_edges) // x = Lx
     bc.dirichlet_edges.insert(e);
-  const std::vector<WavePort> ports{tem_port(mesh, 1), tem_port(mesh, 2)};
+  const std::vector<WavePort> ports{
+      build_tem_port(mesh, 1, Eigen::Vector3d::UnitX()),
+      build_tem_port(mesh, 2, Eigen::Vector3d::UnitX())};
 
   std::cout << std::fixed << std::setprecision(4);
   for (double f : {8e9, 10e9, 12e9}) {

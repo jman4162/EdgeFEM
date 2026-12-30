@@ -12,9 +12,9 @@ Key concepts:
 - Floquet phase shift depends on scan angle and element spacing
 - Active S-parameters vary with scan angle
 
-Current solver limitations (see README "Current Limitations"): the Bloch
-phase is applied along one lattice axis per solve, ports are waveguide modes
-rather than Floquet harmonics, and the periodic elimination is dense.
+Current solver limitation (see README "Current Limitations"): the Floquet
+port absorbs the specular mode only, so keep the period below the
+grating-lobe limit.
 """
 
 import numpy as np
@@ -142,34 +142,37 @@ def main():
                                      period_vector, tolerance)
 
    3. Set Floquet phase shift:
-      k_transverse = [kx, ky, 0]  # From scan angle
+      k_transverse = [kx, ky]  # From scan angle
       em.set_floquet_phase(pbc, k_transverse)
 
-   4. Assemble and solve with periodic assembly:
-      asmbl = em.assemble_maxwell_periodic(mesh, params, bc, pbc, ports, 0)
-      result = em.solve_linear(asmbl.A, asmbl.b, options)
+   4. Build a Floquet port for the same angle, at every frequency:
+      port = em.build_floquet_port(mesh, port_tag, k0, theta, phi,
+                                   em.ModePolarization.TE)
 
-   5. Extract S-parameters with periodic BC:
-      S = em.calculate_sparams_periodic(mesh, params, bc, pbc, ports)
+   5. Solve for the S-parameters:
+      S = em.calculate_sparams_floquet(mesh, params, bc, [pbc_x, pbc_y],
+                                       ports)
 
    Example code:
 
    ```python
    # Build periodic pairs
-   period_x = np.array([dx, 0, 0])
-   pbc = em.build_periodic_pairs(mesh, x_minus_tag, x_plus_tag,
-                                  period_x, 1e-9)
+   pbc_x = em.build_periodic_pairs(mesh, x_minus_tag, x_plus_tag,
+                                   np.array([dx, 0, 0]), 1e-9)
+   pbc_y = em.build_periodic_pairs(mesh, y_minus_tag, y_plus_tag,
+                                   np.array([0, dy, 0]), 1e-9)
 
    # Set phase for 30 degree scan in E-plane
    k0 = 2 * np.pi * freq / c0
    theta = np.radians(30)
-   k_trans = np.array([k0 * np.sin(theta), 0, 0])
-   em.set_floquet_phase(pbc, k_trans)
+   k_trans = np.array([k0 * np.sin(theta), 0])
+   em.set_floquet_phase(pbc_x, k_trans)
+   em.set_floquet_phase(pbc_y, k_trans)
 
-   # Calculate S-parameters. Floquet ports use the unvalidated 1.0.0
-   # modal terms, so the call raises ValueError without this opt-in.
-   params.allow_unvalidated_ports = True
-   S = em.calculate_sparams_periodic(mesh, params, bc, pbc, ports)
+   # Calculate S-parameters
+   ports = [em.build_floquet_port(mesh, port_tag, k0, theta, 0.0,
+                                  em.ModePolarization.TE)]
+   S = em.calculate_sparams_floquet(mesh, params, bc, [pbc_x, pbc_y], ports)
    ```
    """)
 
@@ -212,8 +215,7 @@ This example demonstrated:
 
 For a runnable periodic solve, see examples/unit_cell_demo.py.
 
-Current limitations: single-axis Bloch phase per solve, waveguide-mode
-ports (no Floquet harmonics), dense periodic elimination (small meshes).
+Current limitation: the Floquet port absorbs the specular mode only.
 """)
 
     print("Demo complete.")

@@ -16,13 +16,12 @@ from edgefem.designs.unit_cell import UnitCellDesign
 
 @pytest.fixture
 def bare_cell():
-    """Bare grounded substrate (no patch), experimental results enabled."""
+    """Bare grounded substrate (no patch)."""
     cell = UnitCellDesign(
         period_x=5e-3,
         period_y=5e-3,
         substrate_height=1.0e-3,
         substrate_eps_r=3.5,
-        experimental=True,
     )
     cell.generate_mesh(density=8)
     return cell
@@ -42,16 +41,8 @@ class TestUnitCellBasic:
         assert "period" in r
 
 
-class TestQuarantine:
-    """Without a validated Floquet port the results are refused unless the
-    caller opts in, and geometry that generate_mesh() ignores is refused."""
-
-    def test_results_need_experimental(self):
-        cell = UnitCellDesign(period_x=5e-3, period_y=5e-3)
-        with pytest.raises(NotImplementedError, match="experimental=True"):
-            cell.reflection_transmission(10e9)
-        with pytest.raises(NotImplementedError, match="experimental=True"):
-            cell.surface_impedance(10e9)
+class TestUnmeshedGeometry:
+    """Geometry that generate_mesh() ignores is refused."""
 
     @pytest.mark.parametrize("method,args", [
         ("add_patch", (4e-3, 4e-3)),
@@ -59,24 +50,9 @@ class TestQuarantine:
         ("add_via", (0.2e-3,)),
     ])
     def test_unmeshed_geometry_is_refused(self, method, args):
-        cell = UnitCellDesign(period_x=5e-3, period_y=5e-3, experimental=True)
+        cell = UnitCellDesign(period_x=5e-3, period_y=5e-3)
         with pytest.raises(NotImplementedError, match="not meshed"):
             getattr(cell, method)(*args)
-
-    def test_oblique_y_incidence_is_refused(self, bare_cell):
-        """Only the x pairs are applied, so k_y != 0 cannot be honoured."""
-        with pytest.raises(ValueError, match="phi"):
-            bare_cell.reflection_transmission(10e9, theta=30.0, phi=90.0)
-
-
-class TestUnitCellReflection:
-    @pytest.mark.filterwarnings("ignore:S-parameters computed with modal")
-    def test_bare_ground_reflection_magnitude(self, bare_cell):
-        """Lossless grounded slab: |R| = 1 (the phase is wrong, see the
-        known-answer test below)."""
-        R, T = bare_cell.reflection_transmission(10e9)
-        assert isinstance(R, complex)
-        assert abs(abs(R) - 1.0) < 0.01, f"|R| = {abs(R):.4f}"
 
 
 class TestNRW:
@@ -136,6 +112,39 @@ class TestUnitCellFSS:
         )
         assert cell.is_fss
 
+    @pytest.mark.parametrize("pol", ["TE", "TM"])
+    def test_effective_parameters_of_a_bare_slab(self, pol):
+        """A bare substrate has its own eps and mu = 1. On this mesh eps is
+        3.489 - 0.071j and mu 1.009."""
+        cell = UnitCellDesign(
+            period_x=4e-3,
+            period_y=4e-3,
+            substrate_height=2e-3,
+            substrate_eps_r=3.5,
+            substrate_tan_d=0.02,
+            air_height_above=6e-3,
+            air_height_below=5e-3,
+            has_ground_plane=False,
+        )
+        cell.generate_mesh(density=20)
+        eps, mu = cell.effective_parameters(10e9, pol=pol)
+        assert abs(eps - 3.5 * (1 - 0.02j)) < 0.03
+        assert abs(mu - 1) < 0.02
+
+    def test_ground_plane_is_kept_with_air_below(self):
+        cell = UnitCellDesign(period_x=4e-3, period_y=4e-3,
+                              air_height_above=5e-3, air_height_below=5e-3)
+        cell.generate_mesh(density=8)
+        ground = [t for t in cell.mesh.tris if t.phys == cell._TAG_GROUND_PLANE]
+        assert ground
+        R, T = cell.reflection_transmission(10e9)
+        assert abs(abs(R) - 1) < 1e-3
+        assert T == 0
+
+    def test_normal_incidence_formulas_refuse_an_angle(self, bare_cell):
+        with pytest.raises(ValueError, match="normal incidence"):
+            bare_cell.surface_impedance(10e9, theta=30.0)
+
     def test_effective_parameters_requires_fss(self, bare_cell):
         """effective_parameters should raise for non-FSS cell."""
         with pytest.raises(ValueError, match="FSS"):
@@ -143,11 +152,6 @@ class TestUnitCellFSS:
 
 
 # ---------------------------------------------------------------------------
-# build_wave_port gives Modal ports. calculate_sparams_periodic uses the
-# 1.0.0 modal terms for them (load w w^H / Z0, source 2 w / sqrt(Z0)); only
-# build_lumped_port ports get the gap-port terms. These S-parameters are not
-# validated, and every call emits a RuntimeWarning.
-#
 # data/unit_cell_bare_d8.msh: UnitCellDesign(period_x=5e-3, period_y=5e-3,
 # substrate_height=1e-3, substrate_eps_r=3.5) without a patch,
 # generate_mesh(density=8), gmsh 4.15.0, 466 tets. The air above the slab is
@@ -161,68 +165,40 @@ def _bare_cell_from_mesh():
         period_y=5e-3,
         substrate_height=1.0e-3,
         substrate_eps_r=3.5,
-        experimental=True,
     )
     cell.load_mesh(_BARE_MESH)
     return cell
 
 
-def grounded_slab_reflection(freq, eps_r, h, d):
-    """Normal-incidence reflection of a PEC-backed dielectric slab.
+def grounded_slab_reflection(freq, eps_r, h, d, theta=0.0, pol="TE"):
+    """Reflection of a PEC-backed dielectric slab, exp(+j omega t).
 
-    Time convention exp(+j omega t). The slab (thickness h, relative
-    permittivity eps_r) on a PEC ground has input impedance
-    Z_s = j eta_d tan(k_d h), eta_d = eta0 / sqrt(eps_r),
-    k_d = k0 sqrt(eps_r). At the slab face
-    Gamma_s = (Z_s - eta0) / (Z_s + eta0) = -(1 - j t) / (1 + j t),
-    t = tan(k_d h) / sqrt(eps_r), so |Gamma_s| = 1 and
-    arg Gamma_s = pi - 2 atan(t). Referred to a port plane d above the slab
-    face, Gamma = Gamma_s exp(-2 j k0 d).
+    With kz = sqrt(eps_r k0^2 - kx^2) in the slab and kz0 in air, the slab
+    has input impedance j Z tan(kz h), where Z / Z_air = kz0 / kz for TE and
+    kz / (eps_r kz0) for TM. The tangential field at a port plane d above it
+    is reflected by (Zs - 1) / (Zs + 1) exp(-2 j kz0 d).
     """
-    c0 = 299792458.0
-    k0 = 2 * np.pi * freq / c0
-    t = np.tan(k0 * np.sqrt(eps_r) * h) / np.sqrt(eps_r)
-    gamma_s = -(1 - 1j * t) / (1 + 1j * t)
-    return complex(gamma_s * np.exp(-2j * k0 * d))
+    k0 = 2 * np.pi * freq / 299792458.0
+    kx = k0 * np.sin(np.radians(theta))
+    kz0, kz = np.sqrt(k0**2 - kx**2), np.sqrt(eps_r * k0**2 - kx**2)
+    z = kz0 / kz if pol == "TE" else kz / (eps_r * kz0)
+    zs = 1j * z * np.tan(kz * h)
+    return complex((zs - 1) / (zs + 1) * np.exp(-2j * kz0 * d))
 
 
-class TestFloquetPort1p0:
-    def test_runtime_warning(self):
-        cell = _bare_cell_from_mesh()
-        with pytest.warns(RuntimeWarning, match="not validated"):
-            cell.reflection_transmission(10e9)
+@pytest.mark.parametrize("pol", ["TE", "TM"])
+@pytest.mark.parametrize("theta,phi", [(0, 0), (30, 0), (30, 90), (45, 25)])
+def test_grounded_slab_reflection_phase(theta, phi, pol):
+    """Known answer on the coarse mesh above (466 tets).
 
-
-@pytest.mark.known_issue
-@pytest.mark.xfail(
-    strict=True,
-    reason="Floquet port S-parameters are not validated (1.0.0 port terms)",
-)
-@pytest.mark.filterwarnings("ignore:S-parameters computed with modal")
-def test_grounded_slab_reflection_phase():
-    """Known answer: bare grounded slab under a Floquet port, normal incidence.
-
-    eps_r = 3.5, h = 1 mm, port plane d = 14.990 mm above the slab
-    (grounded_slab_reflection). Analytic arg(R): -127.67 deg at 8 GHz,
-    +155.07 deg at 10 GHz (2 k0 d = 360 deg there), +77.58 deg at 12 GHz;
-    |R| = 1.
-
-    Measured with this mesh (density 8), after the periodic-pair
-    orientation fix (2026-11): -170.59, -174.06 and -175.97 deg,
-    |R| = 1.0000; phase errors 42.9, 30.9 and 106.4 deg. (1.0.0, with
-    wrongly oriented pairs: -172.15, -175.12, -176.70 deg.) The port terms,
-    not the periodic BC, cause the error. The test is xfail(strict=True); a
-    fix of the Floquet port turns it into an XPASS failure that asks for
-    the marks to be removed. The 25 deg tolerance allows for this coarse
-    mesh; R = +1 at 0 deg misses by 127.7, 155.1 and 77.6 deg.
+    Until 1.1.1 the port gave -170.6, -174.1 and -176.0 deg at 8, 10 and
+    12 GHz at normal incidence, where the exact phases are -127.7, +155.1
+    and +77.6 deg.
     """
     cell = _bare_cell_from_mesh()
-    d = cell.air_height_above
-    errors = []
     for f in (8e9, 10e9, 12e9):
-        R, _ = cell.reflection_transmission(f)
-        ref = grounded_slab_reflection(f, 3.5, 1.0e-3, d)
-        err = np.degrees(np.angle(R / ref))
-        errors.append(abs(err))
-        assert abs(abs(R) - 1.0) < 0.05, f"{f/1e9} GHz: |R| = {abs(R):.4f}"
-    assert max(errors) < 25.0, f"phase errors (deg): {errors}"
+        R, _ = cell.reflection_transmission(f, theta=theta, phi=phi, pol=pol)
+        ref = grounded_slab_reflection(
+            f, 3.5, 1.0e-3, cell.air_height_above, theta, pol)
+        assert abs(abs(R) - 1.0) < 1e-3
+        assert abs(np.degrees(np.angle(R / ref))) < 3.0
